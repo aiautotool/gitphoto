@@ -1,0 +1,8 @@
+const {hkdfSync,createCipheriv}=require('node:crypto')
+const id=Buffer.from([...Array(16).keys()])
+const key=Buffer.alloc(32,7), nonce=Buffer.alloc(12,3)
+const derive=(k,p)=>hkdfSync('sha256',k,id,'kcv/v1/'+p,32)
+const cipher=createCipheriv('aes-256-gcm',derive(derive(key,'master'),'content'),nonce)
+const h=Buffer.from('4b435621010100010000000000000005','hex')
+cipher.setAAD(Buffer.concat([h,id]))
+console.log(Buffer.concat([h,nonce,cipher.update('hello'),cipher.final(),cipher.getAuthTag()]).toString('base64'))

@@ -1,0 +1,444 @@
+import Flutter
+import UIKit
+import Network
+import BackgroundTasks
+import LocalAuthentication
+import UniformTypeIdentifiers
+import Photos
+import AVFoundation
+import ImageIO
+import workmanager_apple
+
+@main
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private let takeout = TakeoutDocuments()
+  private let keyFiles = KeyDocuments()
+  override func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+  ) -> Bool {
+    let fm = FileManager.default
+    if let leftovers = try? fm.contentsOfDirectory(at: fm.temporaryDirectory, includingPropertiesForKeys: nil) {
+      for file in leftovers where file.lastPathComponent.hasPrefix("kcv-takeout-") || file.lastPathComponent.hasPrefix("kcv-google-") {
+        try? fm.removeItem(at: file)
+      }
+    }
+    WorkmanagerPlugin.setPluginRegistrantCallback { registry in
+      GeneratedPluginRegistrant.register(with: registry)
+      AppDelegate.installConditions(registry)
+      if let registrar = registry.registrar(forPlugin: "KCVBackgroundMedia") {
+        let docs = TakeoutDocuments()
+        FlutterMethodChannel(name: "kcv/takeout", binaryMessenger: registrar.messenger())
+          .setMethodCallHandler(docs.handle)
+        FlutterMethodChannel(name: "kcv/photos", binaryMessenger: registrar.messenger())
+          .setMethodCallHandler { call, reply in
+            if !AppDelegate.preview(call, reply) { reply(FlutterMethodNotImplemented) }
+          }
+      }
+    }
+    WorkmanagerPlugin.registerBGProcessingTask(withIdentifier: AppDelegate.processing)
+    WorkmanagerPlugin.registerPeriodicTask(withIdentifier: "com.example.kctVault.backup", earliestBeginInSeconds: 900)
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  override func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                            completionHandler: @escaping () -> Void) {
+    if identifier == VaultUploads.identifier {
+      VaultUploads.shared.reconnect(completionHandler)
+    } else {
+      super.application(application, handleEventsForBackgroundURLSession: identifier, completionHandler: completionHandler)
+    }
+  }
+
+  private static func preview(_ call: FlutterMethodCall, _ reply: @escaping FlutterResult) -> Bool {
+        if call.method == "filePreview", let args = call.arguments as? [String: String],
+           let path = args["path"], path.hasPrefix(NSTemporaryDirectory()) {
+          DispatchQueue.global(qos: .utility).async {
+            let url = URL(fileURLWithPath: path)
+            var image: CGImage?
+            if args["type"] == "video" {
+              let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+              generator.appliesPreferredTrackTransform = true
+              generator.maximumSize = CGSize(width: 360, height: 360)
+              image = try? generator.copyCGImage(at: .zero, actualTime: nil)
+            } else if let source = CGImageSourceCreateWithURL(url as CFURL, nil) {
+              image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 360
+              ] as CFDictionary)
+            }
+            let data = image.flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.82) }
+            DispatchQueue.main.async { reply(data.map { FlutterStandardTypedData(bytes: $0) }) }
+          }
+          return true
+        }
+    return false
+  }
+
+  private static let processing = "com.example.kctVault.processing"
+  private static var lease: UIBackgroundTaskIdentifier = .invalid
+  private static func endLease() {
+    if lease != .invalid {
+      let id = lease
+      lease = .invalid
+      UIApplication.shared.endBackgroundTask(id)
+    }
+  }
+
+  private static func installConditions(_ registry: FlutterPluginRegistry) {
+    guard let registrar = registry.registrar(forPlugin: "KCVConditions") else { return }
+    FlutterMethodChannel(name: "kcv/upload", binaryMessenger: registrar.messenger())
+      .setMethodCallHandler(VaultUploads.shared.handle)
+    FlutterMethodChannel(name: "kcv/conditions", binaryMessenger: registrar.messenger())
+      .setMethodCallHandler { call, reply in
+        switch call.method {
+        case "begin":
+          if lease == .invalid {
+            lease = UIApplication.shared.beginBackgroundTask(withName: "KCT Vault upload") {
+              endLease()
+            }
+          }
+          reply(nil); return
+        case "end":
+          endLease(); reply(nil); return
+        case "schedule":
+          let power = call.arguments as? Bool ?? false
+          BGTaskScheduler.shared.getPendingTaskRequests { requests in
+            if let request = requests.first(where: { $0.identifier == processing }) as? BGProcessingTaskRequest,
+               request.requiresExternalPower == power {
+              DispatchQueue.main.async { reply(true) }; return
+            }
+            let request = BGProcessingTaskRequest(identifier: processing)
+            request.requiresNetworkConnectivity = true
+            request.requiresExternalPower = power
+            do {
+              try BGTaskScheduler.shared.submit(request)
+              DispatchQueue.main.async { reply(true) }
+            } catch {
+              DispatchQueue.main.async { reply(false) }
+            }
+          }
+          return
+        case "status":
+          let enabled = UIApplication.shared.backgroundRefreshStatus == .available
+          BGTaskScheduler.shared.getPendingTaskRequests { requests in
+            let pending = requests.contains(where: { $0.identifier == processing })
+            let refresh = requests.contains(where: { $0.identifier == "com.example.kctVault.backup" })
+            if let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {
+              let report = "refreshAllowed=\(enabled) processingScheduled=\(pending) refreshScheduled=\(refresh)"
+              try? report.write(to: folder.appendingPathComponent("kcv-scheduler.txt"), atomically: true, encoding: .utf8)
+            }
+            DispatchQueue.main.async { reply(["enabled":enabled, "pending":pending]) }
+          }
+          return
+        case "cancel":
+          BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: processing)
+          reply(nil); return
+        default: break
+        }
+        if call.method == "cache" {
+          reply(FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.path)
+          return
+        }
+        guard call.method == "check" else { reply(FlutterMethodNotImplemented); return }
+        let monitor = NWPathMonitor()
+        var finished = false
+        func finish(_ wifi: Bool) {
+          guard !finished else { return }
+          finished = true
+          monitor.cancel()
+          let device = UIDevice.current
+          let old = device.isBatteryMonitoringEnabled
+          device.isBatteryMonitoringEnabled = true
+          let state = device.batteryState
+          device.isBatteryMonitoringEnabled = old
+          reply(["wifi": wifi, "power": state == .charging || state == .full])
+        }
+        monitor.pathUpdateHandler = { path in
+          finish(path.status == .satisfied && path.usesInterfaceType(.wifi) && !path.isExpensive)
+        }
+        monitor.start(queue: .main)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { finish(false) }
+      }
+  }
+
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    AppDelegate.installConditions(engineBridge.pluginRegistry)
+    guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KCVPhotoSafety") else { return }
+    FlutterMethodChannel(name: "kcv/takeout", binaryMessenger: registrar.messenger())
+      .setMethodCallHandler(takeout.handle)
+    FlutterMethodChannel(name: "kcv/keys", binaryMessenger: registrar.messenger())
+      .setMethodCallHandler(keyFiles.handle)
+    FlutterMethodChannel(name: "kcv/photos", binaryMessenger: registrar.messenger())
+      .setMethodCallHandler { call, reply in
+        if call.method == "preview", let args = call.arguments as? [String: Any],
+           let seconds = args["seconds"] as? Int, let name = args["name"] as? String {
+          guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized ||
+                PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited else { reply(nil); return }
+          DispatchQueue.global(qos: .userInitiated).async {
+            let options = PHFetchOptions()
+            let date = Date(timeIntervalSince1970: TimeInterval(seconds))
+            options.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate < %@",
+              date.addingTimeInterval(-1) as NSDate, date.addingTimeInterval(2) as NSDate)
+            let assets = PHAsset.fetchAssets(with: options)
+            var matches = [PHAsset]()
+            assets.enumerateObjects { asset, _, _ in
+              if PHAssetResource.assetResources(for: asset).contains(where: { $0.originalFilename == name }) {
+                matches.append(asset)
+              }
+            }
+            guard matches.count == 1 else { DispatchQueue.main.async { reply(nil) }; return }
+            let asset = matches[0]
+            DispatchQueue.main.async { reply(asset.localIdentifier) }
+          }
+          return
+        }
+        if AppDelegate.preview(call, reply) { return }
+        guard call.method == "safe", let args = call.arguments as? [String: String],
+              let id = args["id"],
+              let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject,
+              asset.canPerform(.delete), asset.burstIdentifier == nil,
+              asset.sourceType == .typeUserLibrary else { reply(false); return }
+        let kinds = PHAssetResource.assetResources(for: asset).map { $0.type }
+        switch args["type"] {
+        case "live": reply(kinds.count == 2 && kinds.contains(.photo) && kinds.contains(.pairedVideo))
+        case "video": reply(kinds == [.video])
+        case "image": reply(kinds == [.photo])
+        default: reply(false)
+        }
+      }
+  }
+}
+
+private final class KeyDocuments: NSObject, UIDocumentPickerDelegate {
+  private var pending: FlutterResult?
+  private var folder: URL?
+  private var authentication: LAContext?
+
+  func handle(_ call: FlutterMethodCall, reply: @escaping FlutterResult) {
+    guard pending == nil, authentication == nil else {
+      reply(FlutterError(code: "busy", message: nil, details: nil)); return
+    }
+    if call.method == "authenticate" {
+      let context = LAContext()
+      authentication = context
+      context.evaluatePolicy(.deviceOwnerAuthentication,
+        localizedReason: "Bảo vệ khóa khôi phục KCT Vault") { [weak self] ok, _ in
+        DispatchQueue.main.async {
+          self?.authentication = nil
+          reply(ok)
+        }
+      }
+      return
+    }
+    guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive }),
+          var host = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController else {
+      reply(FlutterError(code: "window", message: nil, details: nil)); return
+    }
+    while let next = host.presentedViewController { host = next }
+    let picker: UIDocumentPickerViewController
+    if call.method == "export", let payload = call.arguments as? FlutterStandardTypedData, payload.data.count == 89 {
+      let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+      let url = dir.appendingPathComponent("KCT-Vault-\(UUID().uuidString.prefix(8)).kcvkey")
+      do {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try payload.data.write(to: url, options: [.atomic, .completeFileProtection])
+      } catch {
+        try? FileManager.default.removeItem(at: dir)
+        reply(FlutterError(code: "write", message: nil, details: nil)); return
+      }
+      folder = dir
+      picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+    } else if call.method == "import" {
+      picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data], asCopy: false)
+    } else { reply(FlutterMethodNotImplemented); return }
+    pending = reply
+    picker.delegate = self
+    picker.allowsMultipleSelection = false
+    picker.modalPresentationStyle = .fullScreen
+    host.present(picker, animated: true)
+  }
+
+  private func finish(_ result: Any?) {
+    if let dir = folder { try? FileManager.default.removeItem(at: dir) }
+    folder = nil
+    let reply = pending
+    pending = nil
+    reply?(result)
+  }
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { finish(nil) }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    guard let url = urls.first else { finish(nil); return }
+    if folder != nil { finish(true); return }
+    DispatchQueue.global(qos: .userInitiated).async {
+      let granted = url.startAccessingSecurityScopedResource()
+      defer { if granted { url.stopAccessingSecurityScopedResource() } }
+      var data: Data?
+      var error: NSError?
+      NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &error) { location in
+        guard let file = try? FileHandle(forReadingFrom: location) else { return }
+        defer { try? file.close() }
+        data = try? file.read(upToCount: 90)
+      }
+      DispatchQueue.main.async {
+        guard let bytes = data, bytes.count == 89 else {
+          self.finish(FlutterError(code: "invalid", message: nil, details: nil)); return
+        }
+        self.finish(FlutterStandardTypedData(bytes: bytes))
+      }
+    }
+  }
+}
+
+private final class TakeoutDocuments: NSObject, UIDocumentPickerDelegate {
+  private var pending: FlutterResult?
+  private var folder = false
+  private func failure() -> FlutterError {
+    FlutterError(code: "takeout", message: "Không đọc được nguồn trong Tệp.", details: nil)
+  }
+  func handle(_ call: FlutterMethodCall, reply: @escaping FlutterResult) {
+    if call.method == "folder" || call.method == "zip" {
+      guard pending == nil, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+        .first(where: { $0.activationState == .foregroundActive }),
+        var host = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController else {
+        reply(failure()); return
+      }
+      while let visible = host.presentedViewController { host = visible }
+      folder = call.method == "folder"
+      let picker = UIDocumentPickerViewController(forOpeningContentTypes: folder ? [.folder] : [.zip], asCopy: false)
+      picker.delegate = self
+      picker.modalPresentationStyle = .fullScreen
+      pending = reply
+      host.present(picker, animated: true)
+      return
+    }
+    guard let args = call.arguments as? [String:String], let encoded = args["bookmark"],
+          let data = Data(base64Encoded: encoded) else { reply(failure()); return }
+    DispatchQueue.global(qos: .utility).async {
+      var stale = false
+      guard let root = try? URL(resolvingBookmarkData: data, options: [.withoutUI],
+                                relativeTo: nil, bookmarkDataIsStale: &stale), !stale else {
+        DispatchQueue.main.async { reply(self.failure()) }; return
+      }
+      let access = root.startAccessingSecurityScopedResource()
+      defer { if access { root.stopAccessingSecurityScopedResource() } }
+      var result: Any?
+      let fm = FileManager.default
+      var error: NSError?
+      NSFileCoordinator().coordinate(readingItemAt: root, options: [.withoutChanges], error: &error) { url in
+        do {
+          let isDir = try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
+          let candidates = isDir ? try fm.contentsOfDirectory(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) : [url]
+          let files = candidates.filter { file in
+            guard file.pathExtension.lowercased() == "zip",
+              !isDir || file.lastPathComponent.lowercased().hasPrefix("takeout-"),
+              let values = try? file.resourceValues(forKeys: [.isRegularFileKey,.isSymbolicLinkKey]),
+              values.isRegularFile == true, values.isSymbolicLink == false else { return false }
+            return true
+          }
+          if call.method == "list" {
+            result = try files.map { file -> [String:String] in
+              let v = try file.resourceValues(forKeys: [.fileSizeKey,.contentModificationDateKey])
+              return ["name":file.lastPathComponent, "stamp":"\(v.fileSize ?? 0)-\(v.contentModificationDate?.timeIntervalSince1970 ?? 0)"]
+            }
+          } else if call.method == "copy", let file = files.first(where: {$0.lastPathComponent == args["name"]}) {
+            let dest = fm.temporaryDirectory.appendingPathComponent("kcv-takeout-" + UUID().uuidString + ".zip")
+            do {
+              try fm.copyItem(at: file, to: dest)
+              try fm.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: dest.path)
+              result = dest.path
+            } catch { try? fm.removeItem(at: dest) }
+          }
+        } catch { result = nil }
+      }
+      DispatchQueue.main.async { reply(result ?? self.failure()) }
+    }
+  }
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    let reply = pending
+    pending = nil
+    reply?(nil)
+  }
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    let reply = pending
+    pending = nil
+    guard let url = urls.first else { reply?(nil); return }
+    let access = url.startAccessingSecurityScopedResource()
+    defer { if access { url.stopAccessingSecurityScopedResource() } }
+    guard let data = try? url.bookmarkData(options: [.minimalBookmark], includingResourceValuesForKeys: nil, relativeTo: nil) else {
+      reply?(failure()); return
+    }
+    reply?(data.base64EncodedString())
+  }
+}
+
+// Only encrypted GitHub object PUT bodies enter this file-backed session.
+// A 201 is never a backup receipt: Archive.put reads and authenticates the blob.
+private final class VaultUploads: NSObject, URLSessionTaskDelegate {
+  static let shared = VaultUploads()
+  static let identifier = "com.example.kctVault.transfers"
+  var finishEvents: (() -> Void)?
+  private var replies: [Int:FlutterResult] = [:]
+  private lazy var session: URLSession = {
+    let config = URLSessionConfiguration.background(withIdentifier: Self.identifier)
+    config.isDiscretionary = false
+    config.sessionSendsLaunchEvents = true
+    config.httpShouldSetCookies = false
+    config.urlCredentialStorage = nil
+    config.timeoutIntervalForResource = 600
+    return URLSession(configuration: config, delegate: self, delegateQueue: .main)
+  }()
+  func reconnect(_ completion: @escaping () -> Void) {
+    finishEvents = completion
+    _ = session
+  }
+  func handle(_ call: FlutterMethodCall, reply: @escaping FlutterResult) {
+    guard call.method == "put", let args = call.arguments as? [String:Any],
+          let path = args["url"] as? String, let url = URL(string:path),
+          url.scheme == "https", url.host == "api.github.com",
+          url.path.hasPrefix("/repos/"), url.path.contains("/contents/objects/"),
+          let token = args["token"] as? String,
+          let bytes = args["data"] as? FlutterStandardTypedData else { reply(-1); return }
+    session.getAllTasks { tasks in
+      DispatchQueue.main.async {
+        if let current = tasks.first(where: { $0.originalRequest?.url == url && $0.state == .running }) {
+          if self.replies[current.taskIdentifier] == nil { self.replies[current.taskIdentifier] = reply }
+          else { reply(-1) }
+          return
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "PUT"
+        request.allowsCellularAccess = !(args["wifi"] as? Bool ?? true)
+        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent("kcv-put-" + UUID().uuidString)
+
+        do {
+          try bytes.data.write(to: source, options: [.atomic,.completeFileProtectionUntilFirstUserAuthentication])
+          let upload = self.session.uploadTask(with: request, fromFile: source)
+          upload.taskDescription = source.lastPathComponent
+          self.replies[upload.taskIdentifier] = reply
+          upload.resume()
+        } catch { try? FileManager.default.removeItem(at: source); reply(-1) }
+      }
+    }
+  }
+  func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+    if let name = task.taskDescription, name.hasPrefix("kcv-put-"), !name.contains("/") {
+      try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appendingPathComponent(name))
+    }
+    let code = (task.response as? HTTPURLResponse)?.statusCode ?? -1
+    replies.removeValue(forKey: task.taskIdentifier)?(error == nil ? code : -1)
+  }
+  func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+    let callback = finishEvents
+    finishEvents = nil
+    callback?()
+  }
+}

@@ -1,0 +1,2463 @@
+Dưới đây là **BRD v2.0 – KCT Vault**, thay thế hoàn toàn các phương án SwiftUI và React Native trước đó.
+
+Kiến trúc chính thức sử dụng **Flutter + Dart**, một source code dùng chung cho Android, iOS, Web, macOS, Windows và Linux. Dự án tập trung vào lưu trữ ảnh, video cá nhân trên GitHub Private Repository bằng định dạng nhị phân mã hóa, không cần backend trung gian.
+
+# BUSINESS REQUIREMENTS DOCUMENT
+
+# KCT VAULT – UNIVERSAL PRIVATE PHOTO CLOUD
+
+**Your Photos. Your Storage. Your Keys.**
+
+# 1. Thông tin dự án
+
+| Thuộc tính        | Nội dung                                 |
+| ----------------- | ---------------------------------------- |
+| Tên dự án         | KCT Vault                                |
+| Tên viết tắt      | KCV                                      |
+| Phiên bản BRD     | 2.0                                      |
+| Ngày cập nhật     | 16/12/2026                               |
+| Loại sản phẩm     | Private Photo Cloud                      |
+| Framework         | Flutter                                  |
+| Ngôn ngữ          | Dart                                     |
+| Kiến trúc         | Cross-platform, Local-first              |
+| Nền tảng          | Android, iOS, Web, macOS, Windows, Linux |
+| Storage Provider  | GitHub Private Repository                |
+| Định dạng lưu trữ | KCV Binary                               |
+| Mã hóa            | AES-256-GCM                              |
+| Backend riêng     | Không                                    |
+| Source code       | Một codebase dùng chung                  |
+| Trạng thái        | Proposed – Ready for Technical Design    |
+
+---
+
+# 2. Tổng quan dự án
+
+## 2.1. Bối cảnh
+
+Người dùng có nhu cầu lưu trữ ảnh và video cá nhân ngày càng lớn. Các dịch vụ lưu trữ truyền thống có thể phát sinh chi phí định kỳ, giới hạn dung lượng và phụ thuộc vào nhà cung cấp dịch vụ.
+
+KCT Vault được đề xuất nhằm xây dựng một ứng dụng quản lý và sao lưu ảnh cá nhân, sử dụng GitHub Private Repository làm nơi lưu trữ dữ liệu mã hóa.
+
+Ứng dụng hoạt động độc lập, không cần backend riêng, không cần database server và không lưu giữ khóa giải mã trên máy chủ của nhà phát triển.
+
+Toàn bộ quá trình mã hóa và giải mã được thực hiện trực tiếp trên thiết bị người dùng.
+
+## 2.2. Tầm nhìn sản phẩm
+
+Xây dựng một ứng dụng Private Photo Cloud có trải nghiệm sử dụng tương tự các ứng dụng quản lý ảnh phổ biến, nhưng người dùng được chủ động kiểm soát:
+
+- Nơi lưu trữ dữ liệu.
+- Tài khoản lưu trữ.
+- Khóa mã hóa.
+- Quyền truy cập.
+- Khả năng sao lưu.
+- Khả năng khôi phục dữ liệu.
+
+Một kho dữ liệu có thể được sử dụng trên điện thoại, máy tính và trình duyệt mà không phụ thuộc vào nền tảng đã tạo dữ liệu ban đầu.
+
+## 2.3. Mục tiêu dự án
+
+| ID     | Mục tiêu                                           |
+| ------ | -------------------------------------------------- |
+| OBJ-01 | Một source code chạy trên sáu nền tảng             |
+| OBJ-02 | Tự động sao lưu ảnh và video trên nền tảng hỗ trợ  |
+| OBJ-03 | Mã hóa toàn bộ dữ liệu trước upload                |
+| OBJ-04 | Dung lượng mã hóa gần bằng file gốc                |
+| OBJ-05 | Không làm giảm chất lượng ảnh mặc định             |
+| OBJ-06 | Xem ảnh từ cloud mà không cần tải toàn bộ thư viện |
+| OBJ-07 | Khôi phục chính xác dữ liệu gốc                    |
+| OBJ-08 | Không cần backend trung gian                       |
+| OBJ-09 | Người dùng sở hữu khóa giải mã                     |
+| OBJ-10 | Đồng bộ dữ liệu giữa nhiều thiết bị                |
+| OBJ-11 | Giảm nhu cầu lưu trữ ảnh trên thiết bị             |
+| OBJ-12 | Giảm độ phức tạp phát triển và bảo trì             |
+
+---
+
+# 3. Phạm vi nền tảng
+
+## 3.1. Nền tảng hỗ trợ
+
+| Nền tảng | Hình thức phát hành             |
+| -------- | ------------------------------- |
+| Android  | APK / AAB                       |
+| iOS      | IPA / App Store                 |
+| Web      | Flutter Web                     |
+| macOS    | APP / DMG                       |
+| Windows  | EXE / MSIX                      |
+| Linux    | AppImage hoặc gói Linux phù hợp |
+
+## 3.2. Nguyên tắc đa nền tảng
+
+- Sử dụng một Flutter project duy nhất.
+- Chia sẻ toàn bộ logic nghiệp vụ có thể dùng chung.
+- Chia sẻ định dạng KCV Binary.
+- Chia sẻ Crypto Engine.
+- Chia sẻ GitHub Storage Provider.
+- Chia sẻ Sync Engine.
+- Chia sẻ hệ thống quản lý metadata.
+- Giao diện tự thích ứng theo kích thước màn hình.
+- Không sử dụng WebView để thay thế ứng dụng mobile.
+- Không duy trì sáu dự án nghiệp vụ độc lập.
+
+Các chức năng phụ thuộc hệ điều hành được triển khai thông qua Platform Adapter.
+
+## 3.3. Ma trận chức năng
+
+| Chức năng            | Android        | iOS            | Web             | macOS        | Windows      | Linux        |
+| -------------------- | -------------- | -------------- | --------------- | ------------ | ------------ | ------------ |
+| Kết nối GitHub       | Có             | Có             | Có              | Có           | Có           | Có           |
+| Mã hóa               | Có             | Có             | Có              | Có           | Có           | Có           |
+| Giải mã              | Có             | Có             | Có              | Có           | Có           | Có           |
+| Upload thủ công      | Có             | Có             | Có              | Có           | Có           | Có           |
+| Xem thư viện         | Có             | Có             | Có              | Có           | Có           | Có           |
+| Khôi phục            | Có             | Có             | Có              | Có           | Có           | Có           |
+| Album                | Có             | Có             | Có              | Có           | Có           | Có           |
+| Xem video            | Có             | Có             | Có\*            | Có           | Có           | Có           |
+| Quét thư viện Photos | Có             | Có             | Không           | Adapter      | Không        | Không        |
+| Đồng bộ thư mục      | Giới hạn       | Giới hạn       | Giới hạn        | Có           | Có           | Có           |
+| Đồng bộ nền          | Có giới hạn    | Có giới hạn    | Hạn chế         | Có giới hạn  | Có giới hạn  | Có giới hạn  |
+| Kéo thả file         | Không bắt buộc | Không bắt buộc | Có              | Có           | Có           | Có           |
+| Xóa ảnh local        | Có quyền       | Có quyền       | Không           | Có quyền     | Có quyền     | Có quyền     |
+| Sinh trắc học        | Có             | Có             | Tùy trình duyệt | Tùy thiết bị | Tùy thiết bị | Tùy thiết bị |
+
+Khả năng xem video phụ thuộc định dạng và codec được nền tảng hỗ trợ.
+
+Đồng bộ nền trên desktop phụ thuộc trạng thái ứng dụng, quyền hệ điều hành và cấu hình tự khởi động.
+
+---
+
+# 4. Phạm vi chức năng
+
+## 4.1. Trong phạm vi
+
+| ID    | Chức năng                              | Priority |
+| ----- | -------------------------------------- | -------- |
+| SC-01 | Kết nối GitHub                         | P0       |
+| SC-02 | Quản lý Private Repository             | P0       |
+| SC-03 | Khởi tạo Vault                         | P0       |
+| SC-04 | Quản lý khóa bảo mật                   | P0       |
+| SC-05 | Mã hóa và giải mã                      | P0       |
+| SC-06 | Định dạng KCV Binary                   | P0       |
+| SC-07 | Upload ảnh                             | P0       |
+| SC-08 | Upload video                           | P0       |
+| SC-09 | Chia nhỏ file lớn                      | P0       |
+| SC-10 | Chống trùng lặp                        | P0       |
+| SC-11 | Quản lý hàng đợi                       | P0       |
+| SC-12 | Gallery                                | P0       |
+| SC-13 | Photo Viewer                           | P0       |
+| SC-14 | Video Player                           | P0       |
+| SC-15 | Thumbnail                              | P0       |
+| SC-16 | Quản lý cache                          | P0       |
+| SC-17 | Khôi phục dữ liệu                      | P0       |
+| SC-18 | Truy cập kho dữ liệu từ nhiều nền tảng | P0       |
+| SC-19 | Quản lý dung lượng                     | P0       |
+| SC-20 | Kiểm tra toàn vẹn dữ liệu              | P0       |
+| SC-21 | Build đủ sáu nền tảng                  | P0       |
+| SC-22 | Auto Backup Mobile                     | P1       |
+| SC-23 | Folder Sync Desktop                    | P1       |
+| SC-24 | Quản lý album                          | P1       |
+| SC-25 | Tìm kiếm và lọc                        | P1       |
+| SC-26 | Giải phóng bộ nhớ local                | P1       |
+| SC-27 | Đồng bộ ghi đồng thời nhiều thiết bị   | P1       |
+| SC-28 | Phát video theo chunk                  | P2       |
+| SC-29 | Nén không mất dữ liệu                  | P2       |
+| SC-30 | Xóa dữ liệu cloud                      | P1       |
+
+P0: Chức năng bắt buộc của phiên bản lõi.
+
+P1: Chức năng cần hoàn thành để đạt trải nghiệm sao lưu tự động đầy đủ.
+
+P2: Chức năng tối ưu nâng cao.
+
+## 4.2. Ngoài phạm vi
+
+- AI nhận diện hình ảnh.
+- AI nhận diện khuôn mặt.
+- Mạng xã hội.
+- Chia sẻ ảnh công khai.
+- Chỉnh sửa ảnh và video.
+- Subscription.
+- Thanh toán.
+- Backend riêng.
+- Hệ thống tài khoản riêng.
+- Lưu trữ ảnh plaintext.
+- Tích hợp nhiều nhà cung cấp cloud.
+- Quản lý kho dữ liệu gia đình.
+- Quản lý nhóm người dùng.
+
+---
+
+# 5. Đối tượng sử dụng
+
+## 5.1. Người dùng mục tiêu
+
+Người dùng cá nhân có nhu cầu sao lưu ảnh, video và truy cập dữ liệu từ nhiều thiết bị.
+
+## 5.2. Vai trò
+
+Vault Owner là chủ sở hữu repository và khóa mã hóa.
+
+Người dùng có quyền:
+
+- Khởi tạo Vault.
+- Sao lưu dữ liệu.
+- Xem dữ liệu.
+- Khôi phục dữ liệu.
+- Quản lý thiết bị.
+- Quản lý khóa.
+- Xóa dữ liệu.
+- Ngắt kết nối kho lưu trữ.
+
+Không xây dựng hệ thống phân quyền nhiều người dùng trong phiên bản đầu tiên.
+
+---
+
+# 6. Nguyên tắc thiết kế
+
+| ID    | Nguyên tắc                                  |
+| ----- | ------------------------------------------- |
+| DP-01 | Local-first                                 |
+| DP-02 | Privacy-first                               |
+| DP-03 | Client-side encryption                      |
+| DP-04 | Backendless architecture                    |
+| DP-05 | Shared Flutter codebase                     |
+| DP-06 | Cross-platform data compatibility           |
+| DP-07 | Không giảm chất lượng mặc định              |
+| DP-08 | Không tự ý xóa dữ liệu gốc                  |
+| DP-09 | Không lưu dữ liệu bằng HEX                  |
+| DP-10 | Không upload dữ liệu trùng                  |
+| DP-11 | Không tải dữ liệu không cần thiết           |
+| DP-12 | Không yêu cầu clone toàn bộ repository      |
+| DP-13 | Người dùng sở hữu khóa mã hóa               |
+| DP-14 | Không tạo trạng thái đồng bộ thành công giả |
+| DP-15 | Tuân thủ chính sách GitHub                  |
+
+---
+
+# 7. Mô hình hoạt động tổng thể
+
+## 7.1. Quy trình sao lưu
+
+```
+Photo Library / Selected Folder / File Picker
+                   ↓
+              Media Scanner
+                   ↓
+            Fingerprint Check
+                   ↓
+           Duplicate Detection
+                   ↓
+           Thumbnail Generator
+                   ↓
+        Optional Lossless Compression
+                   ↓
+              Chunk Manager
+                   ↓
+          AES-256-GCM Encryption
+                   ↓
+             KCV Binary File
+                   ↓
+            GitHub Storage API
+                   ↓
+         GitHub Private Repository
+                   ↓
+           Encrypted Catalog Update
+                   ↓
+            Integrity Verification
+```
+
+## 7.2. Quy trình xem ảnh
+
+```
+GitHub Private Repository
+             ↓
+     Encrypted Catalog
+             ↓
+   Download and Decrypt
+             ↓
+      Local Database
+             ↓
+   Encrypted Thumbnail
+             ↓
+          Gallery
+             ↓
+      User Selects Photo
+             ↓
+      Download KCV File
+             ↓
+   Verify and Decrypt
+             ↓
+       Image Renderer
+```
+
+## 7.3. Quy trình khôi phục trên thiết bị mới
+
+```
+Install KCT Vault
+        ↓
+Connect GitHub
+        ↓
+Select Existing Vault
+        ↓
+Enter Recovery Key
+        ↓
+Verify Master Key
+        ↓
+Download Encrypted Catalog
+        ↓
+Restore Gallery
+        ↓
+Download Original Files on Demand
+```
+
+---
+
+# 8. Yêu cầu nghiệp vụ chi tiết
+
+## BR-001 – Kết nối GitHub
+
+**Priority: P0**
+
+Ứng dụng phải cho phép người dùng kết nối tài khoản GitHub bằng thông tin xác thực hợp lệ.
+
+### Chức năng
+
+- Nhập Personal Access Token.
+- Xác minh token.
+- Hiển thị thông tin tài khoản.
+- Lấy danh sách repository được cấp quyền.
+- Kiểm tra quyền đọc và ghi.
+- Thay đổi token.
+- Ngắt kết nối.
+
+### Quy tắc nghiệp vụ
+
+- Ưu tiên Fine-grained Personal Access Token.
+- Chỉ yêu cầu quyền cần thiết.
+- Không hardcode token.
+- Không ghi token vào log.
+- Không gửi token qua backend của nhà phát triển.
+- Lưu token thông qua Secure Storage phù hợp từng nền tảng.
+- Phiên bản Web không lưu token plaintext trong LocalStorage.
+- Nếu Web chưa có cơ chế lưu token an toàn phù hợp, yêu cầu nhập lại token khi mở phiên làm việc mới.
+
+### Kết quả mong đợi
+
+Người dùng kết nối được GitHub và truy cập repository được cấp quyền mà không cần thực hiện lệnh Git.
+
+## BR-002 – Quản lý Private Repository
+
+**Priority: P0**
+
+### Chức năng
+
+- Lấy danh sách repository.
+- Lọc Private Repository.
+- Chọn repository.
+- Tạo repository nếu token có đủ quyền.
+- Kiểm tra branch.
+- Kiểm tra dung lượng.
+- Kiểm tra cấu trúc Vault hiện có.
+
+### Quy tắc
+
+- Không cho phép lựa chọn Public Repository.
+- Kiểm tra trạng thái private trước mỗi phiên ghi.
+- Dừng đồng bộ nếu repository chuyển sang public.
+- Không ghi đè dữ liệu ngoài phạm vi Vault.
+- Không tự động xóa repository.
+- Ưu tiên sử dụng repository chuyên biệt cho KCT Vault.
+- Không tự động tạo hàng loạt repository để né tránh giới hạn GitHub.
+
+## BR-003 – Khởi tạo Vault
+
+**Priority: P0**
+
+Khi chọn repository chưa được khởi tạo, ứng dụng phải tạo cấu trúc Vault.
+
+### Dữ liệu khởi tạo
+
+- Vault ID.
+- Vault Version.
+- Format Version.
+- Schema Version.
+- Master Key.
+- Recovery Key.
+- Encrypted Catalog.
+- Encrypted Manifest.
+- Storage Configuration.
+
+### Quy tắc
+
+- Vault ID phải duy nhất.
+- Không khởi tạo lại Vault đã tồn tại.
+- Không thay thế khóa của Vault cũ.
+- Không cho phép ghi dữ liệu nếu chưa xác thực đúng khóa.
+- Việc khởi tạo phải có khả năng phục hồi nếu bị gián đoạn.
+
+## BR-004 – Quản lý khóa bảo mật
+
+**Priority: P0**
+
+### Chức năng
+
+- Sinh Master Key ngẫu nhiên 256-bit.
+- Tạo Recovery Key có entropy đủ cao.
+- Hiển thị Recovery Key khi thiết lập.
+- Xác nhận người dùng đã sao lưu Recovery Key.
+- Khôi phục Master Key trên thiết bị khác.
+- Khóa ứng dụng.
+- Mở khóa bằng sinh trắc học trên nền tảng hỗ trợ.
+- Khóa ứng dụng khi không sử dụng.
+
+### Kiến trúc khóa
+
+```
+Recovery Key
+      ↓
+Recover Master Key
+      ↓
+Key Derivation
+      ├── Content Encryption Key
+      ├── Metadata Encryption Key
+      ├── Thumbnail Encryption Key
+      └── Deduplication Key
+```
+
+Sử dụng cơ chế dẫn xuất khóa chuẩn như HKDF-SHA256 với thông tin phân tách mục đích sử dụng.
+
+Nếu bổ sung mật khẩu do người dùng tự đặt, phải dùng KDF chống dò mật khẩu phù hợp, có salt và tham số được chuẩn hóa.
+
+### Quy tắc
+
+- GitHub Token không phải khóa mã hóa.
+- Không sử dụng Device ID làm khóa.
+- Không lưu Master Key plaintext trên GitHub.
+- Không lưu khóa vào database thông thường.
+- Không ghi Recovery Key vào log.
+- Không sử dụng một khóa cho mọi mục đích nghiệp vụ.
+- Không cung cấp cơ chế bypass giải mã.
+- Người dùng phải được cảnh báo về nguy cơ mất dữ liệu nếu mất toàn bộ khóa.
+
+## BR-005 – Truy cập dữ liệu theo nền tảng
+
+**Priority: P0**
+
+### Android
+
+- Truy cập ảnh và video thông qua MediaStore.
+- Hỗ trợ quyền truy cập toàn bộ hoặc giới hạn.
+- Hỗ trợ chọn ảnh và video thủ công.
+- Không yêu cầu quyền truy cập file vượt quá nhu cầu.
+
+### iOS
+
+- Truy cập PhotoKit.
+- Hỗ trợ Full Access và Limited Access.
+- Đọc tài nguyên ảnh gốc.
+- Tải tài nguyên từ iCloud nếu được cấp quyền.
+- Hỗ trợ Live Photo thông qua các tài nguyên thành phần.
+
+### macOS
+
+- Chọn file.
+- Chọn thư mục.
+- Kéo thả file.
+- Truy cập Apple Photos thông qua adapter nếu triển khai.
+
+### Windows và Linux
+
+- Chọn file.
+- Chọn thư mục.
+- Kéo thả file.
+- Đọc thư mục Pictures, Videos hoặc thư mục được người dùng cấp quyền.
+
+### Web
+
+- Sử dụng File Picker.
+- Hỗ trợ chọn nhiều file.
+- Hỗ trợ kéo thả.
+- Hỗ trợ chọn thư mục nếu trình duyệt cho phép.
+- Không tự ý truy cập toàn bộ ổ đĩa.
+- Không tự quét thư viện ảnh của hệ điều hành.
+
+## BR-006 – Hỗ trợ định dạng dữ liệu
+
+**Priority: P0**
+
+| Nhóm              | Định dạng                     |
+| ----------------- | ----------------------------- |
+| Ảnh phổ biến      | JPEG, JPG, PNG                |
+| Ảnh Apple         | HEIC, HEIF                    |
+| Ảnh Web           | WebP, AVIF                    |
+| Ảnh động          | GIF                           |
+| Ảnh chuyên nghiệp | RAW, DNG                      |
+| Video             | MP4, MOV, M4V                 |
+| Video khác        | MKV, AVI và định dạng mở rộng |
+| Live Photo        | Ảnh và video thành phần       |
+| Metadata          | EXIF, GPS, ngày chụp          |
+
+### Quy tắc
+
+- Hệ thống lưu trữ nội dung dưới dạng dữ liệu nhị phân.
+- Không phụ thuộc vào codec để sao lưu file gốc.
+- Không tự chuyển đổi định dạng khi upload.
+- Nếu nền tảng không hỗ trợ xem trực tiếp, vẫn cho phép tải file gốc.
+- Có thể sử dụng preview tương thích mà không thay đổi file gốc.
+
+## BR-007 – Quét thư viện ảnh
+
+**Priority: P0**
+
+### Chức năng
+
+- Quét ảnh và video đã được cấp quyền.
+- Phát hiện dữ liệu mới.
+- Phát hiện dữ liệu đã chỉnh sửa.
+- Phát hiện dữ liệu đã sao lưu.
+- Phát hiện dữ liệu chưa sao lưu.
+- Lưu trạng thái quét.
+
+### Yêu cầu
+
+- Quét theo từng nhóm.
+- Hỗ trợ incremental scan.
+- Không đọc toàn bộ file vào RAM.
+- Không tính lại fingerprint nếu có căn cứ hợp lệ xác định file không thay đổi.
+- Không sử dụng tên file làm định danh duy nhất.
+- Không tự động xóa dữ liệu cloud khi file local biến mất.
+
+## BR-008 – Mã hóa dữ liệu
+
+**Priority: P0**
+
+### Thuật toán
+
+- AES-256-GCM.
+- Khóa 256-bit.
+- Nonce 96-bit.
+- Authentication Tag 128-bit.
+- Authenticated Additional Data.
+
+### Dữ liệu cần mã hóa
+
+- Ảnh gốc.
+- Video gốc.
+- Thumbnail.
+- Metadata.
+- EXIF.
+- GPS.
+- Tên file.
+- Catalog.
+- Album.
+- Manifest.
+- Fingerprint nhạy cảm.
+
+### Quy tắc
+
+- Mã hóa tại thiết bị trước upload.
+- Không upload nội dung plaintext.
+- Không sử dụng HEX.
+- Không lưu Base64 làm nội dung Git blob cuối cùng.
+- Không tự phát minh thuật toán mã hóa.
+- Không tái sử dụng nonce với cùng khóa.
+- Header và định danh chunk phải được xác thực.
+- Không sử dụng kết quả giải mã khi authentication thất bại.
+- Không giảm chất lượng dữ liệu đầu vào.
+
+Base64 được phép sử dụng tạm thời trong request GitHub API nếu endpoint yêu cầu.
+
+## BR-009 – Định dạng KCV Binary
+
+**Priority: P0**
+
+Định dạng lưu trữ riêng của dự án.
+
+- Tên: KCV Binary V1.
+- Phần mở rộng: .kcv.
+- Loại dữ liệu: Binary.
+- Encryption: AES-256-GCM.
+
+### Cấu trúc đề xuất
+
+| Thành phần         | Kích thước           |
+| ------------------ | -------------------- |
+| Header             | 16 bytes             |
+| Nonce              | 12 bytes             |
+| Ciphertext         | Bằng dữ liệu đầu vào |
+| Authentication Tag | 16 bytes             |
+
+Tổng overhead cơ bản dự kiến là 44 bytes cho một đối tượng hoặc chunk, chưa tính metadata và manifest.
+
+### Header dự kiến
+
+- Magic Number.
+- Format Version.
+- Algorithm ID.
+- Compression Flag.
+- Reserved Fields.
+
+### Quy tắc
+
+- Định dạng không phụ thuộc hệ điều hành.
+- Quy định rõ byte order.
+- Có version management.
+- Có khả năng đọc định dạng cũ.
+- Từ chối version không được hỗ trợ.
+- Không lưu metadata cá nhân trong header plaintext.
+- Xác thực header thông qua AAD.
+
+Đặc tả chính xác phải được xây dựng trong KCV_FORMAT.md trước khi phát hành dữ liệu chính thức.
+
+## BR-010 – Tối ưu dung lượng
+
+**Priority: P2**
+
+### Chế độ Original
+
+- Giữ nguyên file gốc.
+- Chỉ mã hóa nhị phân.
+- Không giảm chất lượng.
+- Là chế độ mặc định.
+
+### Chế độ Lossless
+
+- Thử nén không mất dữ liệu trước mã hóa.
+- Chỉ lưu kết quả nén nếu có lợi.
+- Khôi phục đúng dữ liệu gốc.
+
+### Quy tắc
+
+- Không nén sau mã hóa.
+- Không chuyển đổi HEIC, JPEG hoặc video khi chưa được người dùng yêu cầu.
+- Không bắt buộc áp dụng nén nếu dữ liệu đã được nén hiệu quả.
+
+Không triển khai nén mất dữ liệu trong MVP.
+
+## BR-011 – Chống trùng lặp
+
+**Priority: P0**
+
+### Phương pháp
+
+Sử dụng HMAC-SHA256 với khóa deduplication riêng để nhận diện nội dung nhị phân giống nhau.
+
+### Quy tắc
+
+- Không lưu nhiều storage object cho cùng nội dung trong một Vault.
+- Cho phép nhiều Media Asset tham chiếu cùng Object ID.
+- Không deduplicate giữa các Vault độc lập.
+- Không dùng tên file để nhận diện trùng.
+- Không dùng thời gian chụp làm căn cứ duy nhất.
+- Ảnh chỉnh sửa có nội dung khác được lưu thành phiên bản hoặc đối tượng khác.
+- Kiểm tra object cloud tồn tại trước khi bỏ qua upload.
+
+## BR-012 – Chia nhỏ file lớn
+
+**Priority: P0**
+
+### Cấu hình đề xuất
+
+| Thuộc tính | Giá trị            |
+| ---------- | ------------------ |
+| Chunk Size | 8 MiB              |
+| Encryption | Độc lập từng chunk |
+| Integrity  | Authentication Tag |
+| Order      | Chunk Index        |
+| Resume     | Có                 |
+
+### Yêu cầu
+
+- Đọc file theo từng chunk.
+- Không load toàn bộ video vào RAM.
+- Mỗi chunk được mã hóa độc lập.
+- Xác thực Object ID, Chunk Index và thông tin liên quan.
+- Manifest ghi nhận thứ tự và kích thước chunk.
+- Phát hiện chunk bị thiếu.
+- Phát hiện chunk bị thay đổi.
+- Phát hiện chunk bị tráo đổi.
+- Có khả năng tiếp tục upload.
+
+Kích thước chunk được xác định lại sau khi benchmark hiệu năng và giới hạn API.
+
+## BR-013 – Tạo thumbnail
+
+**Priority: P0**
+
+### Chức năng
+
+- Tạo thumbnail ảnh.
+- Tạo thumbnail video.
+- Mã hóa thumbnail.
+- Upload thumbnail.
+- Tải và giải mã theo nhu cầu.
+- Cache thumbnail.
+
+### Cấu hình đề xuất
+
+| Thuộc tính | Giá trị         |
+| ---------- | --------------- |
+| Kích thước | 320 px cạnh dài |
+| Định dạng  | JPEG hoặc WebP  |
+| Chất lượng | Có thể cấu hình |
+| Storage    | KCV Binary      |
+
+Không bắt buộc tải ảnh gốc để tạo giao diện Gallery khi thumbnail đã tồn tại.
+
+Nếu nền tảng không thể tạo thumbnail cho một định dạng, hiển thị placeholder và vẫn cho phép sao lưu file gốc.
+
+## BR-014 – Sao lưu dữ liệu
+
+**Priority: P0**
+
+### Hình thức sao lưu
+
+- Sao lưu file được chọn.
+- Sao lưu nhiều file.
+- Sao lưu thư viện ảnh được cấp quyền.
+- Sao lưu thư mục được chọn.
+- Sao lưu ảnh mới.
+- Sao lưu video.
+- Sao lưu thủ công.
+- Sao lưu tự động trên nền tảng hỗ trợ.
+
+### Điều kiện sao lưu thành công
+
+1. Nội dung gốc đã được đọc đầy đủ.
+2. Fingerprint đã được xác định.
+3. Mã hóa thành công.
+4. Tất cả chunk đã được lưu.
+5. Manifest hợp lệ.
+6. Catalog được cập nhật.
+7. Commit cloud thành công.
+8. Dữ liệu cloud được xác minh.
+
+Chỉ sau khi thỏa mãn các điều kiện trên mới được đánh dấu SYNCED.
+
+## BR-015 – Quản lý hàng đợi
+
+**Priority: P0**
+
+| Trạng thái | Ý nghĩa              |
+| ---------- | -------------------- |
+| PENDING    | Chờ xử lý            |
+| PREPARING  | Chuẩn bị             |
+| HASHING    | Kiểm tra fingerprint |
+| ENCRYPTING | Mã hóa               |
+| QUEUED     | Chờ upload           |
+| UPLOADING  | Đang upload          |
+| VERIFYING  | Đang xác minh        |
+| SYNCED     | Thành công           |
+| PAUSED     | Tạm dừng             |
+| FAILED     | Thất bại             |
+| CANCELLED  | Đã hủy               |
+
+### Chức năng
+
+- Xem hàng đợi.
+- Xem tổng tiến độ.
+- Xem tiến độ từng file.
+- Tạm dừng.
+- Tiếp tục.
+- Hủy.
+- Retry.
+- Retry toàn bộ file lỗi.
+- Lọc trạng thái.
+
+Hàng đợi được lưu bền vững trong local database hoặc browser storage phù hợp.
+
+Trên Web, việc người dùng xóa dữ liệu trình duyệt có thể làm mất hàng đợi local; Vault đã commit thành công vẫn phải khôi phục được.
+
+## BR-016 – Đồng bộ tự động Mobile
+
+**Priority: P1**
+
+### Cấu hình
+
+- Auto Backup.
+- Wi-Fi Only.
+- Allow Mobile Data.
+- Charging Preferred.
+- Backup Photos.
+- Backup Videos.
+- Video Size Limit.
+
+### Thời điểm kích hoạt
+
+- Khi mở ứng dụng.
+- Khi quay lại ứng dụng.
+- Khi người dùng chọn Sync Now.
+- Khi phát hiện thay đổi thư viện.
+- Khi hệ điều hành cấp thời gian xử lý nền.
+
+### Quy tắc
+
+- Không cam kết chạy nền liên tục trên iOS.
+- Tuân thủ giới hạn tác vụ nền Android.
+- Không đồng bộ khi trái với cấu hình mạng người dùng.
+- Khôi phục hàng đợi sau khi app bị đóng.
+- Không tự ý bật sao lưu tự động nếu chưa được người dùng xác nhận.
+
+## BR-017 – Đồng bộ thư mục Desktop
+
+**Priority: P1**
+
+### Chức năng
+
+- Chọn thư mục nguồn.
+- Theo dõi file mới.
+- Theo dõi file thay đổi.
+- Quét lại định kỳ.
+- Đồng bộ khi ứng dụng đang chạy.
+- Tùy chọn khởi động cùng hệ điều hành.
+- Tùy chọn chạy thu nhỏ ở system tray nếu hỗ trợ.
+
+### Quy tắc
+
+- Chỉ theo dõi thư mục được cấp quyền.
+- Không tự quét toàn bộ ổ đĩa.
+- Không xóa dữ liệu cloud khi file nguồn bị xóa.
+- Phát hiện file đang ghi dở và chờ hoàn thành trước khi backup.
+- Không tạo vòng lặp sao lưu thư mục cache của chính ứng dụng.
+
+## BR-018 – Đồng bộ trên Web
+
+**Priority: P0/P1**
+
+### P0
+
+- Upload file thủ công.
+- Upload nhiều file.
+- Kéo thả file.
+- Tải và giải mã dữ liệu.
+- Xem tiến độ.
+- Khôi phục dữ liệu.
+
+### P1
+
+- Chọn thư mục nếu trình duyệt hỗ trợ.
+- Tiếp tục phiên upload trong điều kiện phù hợp.
+- Cài đặt ứng dụng Web theo cơ chế trình duyệt hỗ trợ.
+
+### Giới hạn
+
+- Không tự động quét thư viện ảnh hệ điều hành.
+- Không cam kết upload tiếp khi tab bị đóng.
+- Không cam kết browser storage tồn tại vĩnh viễn.
+- Không lưu khóa plaintext trong LocalStorage.
+- Không tải toàn bộ video lớn vào bộ nhớ trình duyệt.
+
+## BR-019 – Thư viện ảnh
+
+**Priority: P0**
+
+Gallery là màn hình chính của KCT Vault.
+
+### Chức năng
+
+- Hiển thị ảnh dạng grid.
+- Nhóm theo ngày, tháng, năm.
+- Sắp xếp theo thời gian.
+- Hiển thị ảnh và video.
+- Lazy loading.
+- Chọn nhiều ảnh.
+- Hiển thị trạng thái cloud.
+- Hiển thị trạng thái local.
+- Hiển thị biểu tượng video.
+- Hiển thị thumbnail đang tải.
+
+### Trạng thái
+
+| Trạng thái      | Ý nghĩa                        |
+| --------------- | ------------------------------ |
+| LOCAL_ONLY      | Chưa sao lưu                   |
+| SYNCING         | Đang sao lưu                   |
+| LOCAL_AND_CLOUD | Có bản local và cloud          |
+| CLOUD_ONLY      | Chỉ có bản cloud               |
+| FAILED          | Sao lưu lỗi                    |
+| UNAVAILABLE     | Tài nguyên không truy cập được |
+
+Mở Gallery chỉ tải catalog và thumbnail cần thiết, không tải toàn bộ ảnh gốc.
+
+## BR-020 – Xem ảnh
+
+**Priority: P0**
+
+### Chức năng
+
+- Fullscreen.
+- Zoom.
+- Pinch to Zoom trên mobile.
+- Double Tap Zoom.
+- Swipe chuyển ảnh.
+- Keyboard navigation trên desktop.
+- Hiển thị thông tin ảnh.
+- Download Original.
+- Save to Device.
+
+### Quy tắc
+
+- Ưu tiên bản local nếu đúng nội dung.
+- Kiểm tra cache trước khi tải cloud.
+- Giải mã và xác thực trước khi hiển thị.
+- Không hiển thị dữ liệu không hợp lệ.
+- Không giữ file giải mã lâu hơn cần thiết.
+
+## BR-021 – Xem video
+
+**Priority: P0/P2**
+
+### P0
+
+- Tải các chunk cần thiết để khôi phục video.
+- Xác thực.
+- Giải mã.
+- Ghép dữ liệu.
+- Phát video bằng player phù hợp nền tảng.
+- Play/Pause.
+- Seek.
+- Fullscreen.
+- Volume.
+
+### P2
+
+- Streaming theo chunk.
+- Random Access.
+- Buffer thông minh.
+- Giải mã theo nhu cầu.
+- Phát trước khi tải toàn bộ video.
+
+### Quy tắc
+
+- Không phát dữ liệu chưa xác thực.
+- Không giữ video plaintext ngoài phạm vi cần thiết.
+- Nếu codec không được hỗ trợ, cho phép tải file gốc.
+
+Streaming theo chunk cần nghiên cứu riêng, do phụ thuộc cấu trúc container video và khả năng player.
+
+## BR-022 – Quản lý album
+
+**Priority: P1**
+
+### Chức năng
+
+- Tạo album.
+- Đổi tên.
+- Xóa album.
+- Thêm ảnh.
+- Xóa ảnh khỏi album.
+- Chọn ảnh bìa.
+- Sắp xếp album.
+- Đồng bộ album giữa thiết bị.
+
+### Quy tắc
+
+Album chỉ lưu tham chiếu Media Asset.
+
+Một ảnh có thể xuất hiện trong nhiều album mà không phát sinh nhiều bản sao file gốc.
+
+## BR-023 – Tìm kiếm và bộ lọc
+
+**Priority: P1**
+
+Hỗ trợ tìm kiếm local dựa trên metadata đã giải mã.
+
+### Điều kiện tìm kiếm
+
+- Tên file.
+- Ngày chụp.
+- Khoảng thời gian.
+- Loại media.
+- Định dạng.
+- Dung lượng.
+- Album.
+- Trạng thái backup.
+- Trạng thái local/cloud.
+
+Không gửi từ khóa tìm kiếm hoặc metadata cá nhân tới dịch vụ phân tích bên ngoài.
+
+## BR-024 – Quản lý cache
+
+**Priority: P0**
+
+### Loại cache
+
+- Thumbnail Cache.
+- Metadata Cache.
+- Encrypted Object Cache.
+- Temporary Photo Cache.
+- Temporary Video Cache.
+
+### Cơ chế
+
+- LRU Cache.
+- Dọn cache tự động.
+- Xóa cache thủ công.
+- Bảo vệ dữ liệu cache.
+- Kiểm tra dung lượng còn trống.
+
+### Cấu hình
+
+- 100 MiB.
+- 250 MiB.
+- 500 MiB.
+- 1 GiB.
+- Custom.
+
+Mặc định đề xuất: 250 MiB trên mobile và 1 GiB trên desktop.
+
+Web sử dụng giới hạn phù hợp với browser storage quota.
+
+### Quy tắc
+
+- Xóa cache không ảnh hưởng cloud.
+- Không xóa file đang sử dụng.
+- Ưu tiên cache dữ liệu mã hóa.
+- File giải mã tạm phải được bảo vệ và dọn sau khi sử dụng.
+- Không lưu ảnh plaintext vào thư mục công khai ngoài ý muốn.
+
+## BR-025 – Khôi phục dữ liệu
+
+**Priority: P0**
+
+### Chức năng
+
+- Restore Single Photo.
+- Restore Single Video.
+- Restore Selected Files.
+- Restore All.
+- Restore to Selected Folder.
+- Restore to Photo Library trên nền tảng hỗ trợ.
+- Restore on New Device.
+
+### Quy tắc
+
+- Khôi phục đúng nội dung nhị phân gốc.
+- Xác thực toàn bộ chunk.
+- Kiểm tra fingerprint hoặc integrity hash sau khôi phục.
+- Không ghi đè file ngoài ý muốn.
+- Giữ nguyên tên file gốc nếu hợp lệ.
+- Khôi phục đầy đủ tài nguyên Live Photo khi nền tảng hỗ trợ.
+- Nếu không thể khôi phục Live Photo thành một asset, cho phép xuất đầy đủ các file thành phần.
+
+## BR-026 – Đồng bộ nhiều thiết bị
+
+**Priority: P0/P1**
+
+### P0
+
+- Mở cùng một Vault trên nhiều nền tảng.
+- Giải mã được file do nền tảng khác tạo.
+- Khôi phục bằng cùng Recovery Key.
+- Đọc catalog cloud mới nhất.
+- Không phụ thuộc local database của thiết bị ban đầu.
+
+### P1
+
+- Cho phép nhiều thiết bị upload vào cùng Vault.
+- Phát hiện catalog revision mới.
+- Xử lý xung đột commit.
+- Merge bản ghi không trùng lặp.
+- Đồng bộ album và metadata.
+- Phát hiện xung đột xóa dữ liệu.
+
+### Quy tắc
+
+- Không sử dụng Local Asset ID làm định danh toàn cầu.
+- Không ghi đè catalog làm mất dữ liệu.
+- Sử dụng revision và optimistic concurrency control.
+- Không force push để xử lý xung đột thông thường.
+- Nếu chưa hỗ trợ ghi đồng thời an toàn, giới hạn Vault ở chế độ một thiết bị ghi tại một thời điểm.
+
+## BR-027 – Giải phóng bộ nhớ local
+
+**Priority: P1**
+
+Ứng dụng cho phép người dùng xóa dữ liệu local đã được sao lưu.
+
+### Điều kiện
+
+- Trạng thái SYNCED.
+- Dữ liệu cloud đầy đủ.
+- Manifest hợp lệ.
+- Có thể giải mã.
+- Kiểm tra khả năng khôi phục.
+- Người dùng xác nhận.
+- Hệ điều hành cấp quyền.
+
+### Quy tắc
+
+- Không tự động xóa ảnh gốc.
+- Xóa local không xóa cloud.
+- Cảnh báo tác động đến iCloud Photos hoặc dịch vụ đồng bộ khác.
+- Không cam kết GitHub là kho sao lưu vĩnh viễn.
+- Khuyến nghị duy trì bản sao độc lập đối với dữ liệu quan trọng.
+- Không cho phép xóa local trực tiếp từ Web.
+
+## BR-028 – Quản lý dung lượng
+
+**Priority: P0**
+
+### Thông tin hiển thị
+
+- Original Data Size.
+- Encrypted Data Size.
+- Thumbnail Size.
+- Metadata Size.
+- Repository Reported Size.
+- Estimated Git History Overhead.
+- Local Cache Size.
+- Pending Upload Size.
+- Encryption Overhead.
+- Deduplicated Data Size.
+
+### Chính sách thử nghiệm
+
+| Dung lượng repository | Hành động               |
+| --------------------- | ----------------------- |
+| Dưới 800 MiB          | Bình thường             |
+| Từ 800 MiB            | Cảnh báo                |
+| Từ 1 GiB              | Tạm dừng upload tự động |
+
+Ngưỡng trên là cấu hình bảo vệ cho giai đoạn thử nghiệm, không phải hạn mức chính thức của GitHub.
+
+Phải đánh giá lại giới hạn và điều khoản GitHub trước khi mở rộng quy mô lưu trữ.
+
+## BR-029 – Xóa dữ liệu cloud
+
+**Priority: P1**
+
+### Chức năng
+
+- Xóa ảnh khỏi Gallery.
+- Xóa album.
+- Loại bỏ tham chiếu object.
+- Phát hiện object không còn được sử dụng.
+- Dọn object không còn tham chiếu.
+
+### Quy tắc
+
+- Yêu cầu xác nhận.
+- Không xóa object đang được sử dụng.
+- Không tự động rewrite Git history.
+- Thông báo dữ liệu có thể còn trong lịch sử Git.
+- Không mô tả việc xóa file khỏi branch hiện tại là xóa vĩnh viễn.
+
+## BR-030 – Xuất và di chuyển kho dữ liệu
+
+**Priority: P1**
+
+Ứng dụng phải có phương án giúp người dùng không phụ thuộc hoàn toàn vào một repository hoặc ứng dụng.
+
+### Chức năng
+
+- Export Encrypted Vault.
+- Export Catalog.
+- Export Original Files.
+- Xuất thông tin định dạng KCV.
+- Khôi phục từ bản sao Vault hợp lệ.
+
+### Quy tắc
+
+- Không export Recovery Key chung với dữ liệu nếu chưa có xác nhận riêng.
+- Không xuất token.
+- Không yêu cầu server của nhà phát triển.
+- Có thể kiểm tra tính toàn vẹn bản export.
+
+---
+
+# 9. Kiến trúc lưu trữ GitHub
+
+## 9.1. Cấu trúc repository
+
+```
+kct-vault-storage/
+├── vault.json
+├── index/
+│   ├── root.kcv
+│   └── catalogs/
+│       ├── catalog-0001.kcv
+│       └── catalog-0002.kcv
+├── manifests/
+│   └── object-uuid.kcv
+├── objects/
+│   ├── a1/
+│   │   └── object-uuid.kcv
+│   └── b2/
+│       ├── chunk-0001.kcv
+│       ├── chunk-0002.kcv
+│       └── chunk-0003.kcv
+└── thumbnails/
+    ├── thumb-uuid-001.kcv
+    └── thumb-uuid-002.kcv
+```
+
+## 9.2. vault.json
+
+Chỉ chứa thông tin không nhạy cảm.
+
+```
+{
+  "vaultId": "uuid",
+  "formatVersion": 1,
+  "schemaVersion": 1,
+  "encryption": "AES-256-GCM"
+}
+```
+
+Không chứa:
+
+- Master Key.
+- Recovery Key.
+- GitHub Token.
+- Tên file ảnh.
+- GPS.
+- Metadata cá nhân.
+
+## 9.3. Catalog
+
+Chứa danh sách Media Asset, trạng thái, object reference, album reference và metadata cần thiết.
+
+Catalog phải được mã hóa.
+
+Có thể chia thành nhiều phân đoạn nhằm tránh cập nhật toàn bộ catalog sau mỗi ảnh.
+
+## 9.4. Storage Object
+
+Chứa nội dung file đã mã hóa.
+
+Ưu tiên Immutable Object:
+
+- Không ghi đè nếu dữ liệu không thay đổi.
+- Không commit lại file đã tồn tại.
+- Không tạo thêm object trùng lặp.
+
+## 9.5. Manifest
+
+Chứa thông tin cần thiết để khôi phục object.
+
+- Object ID.
+- Original Size.
+- Chunk Count.
+- Chunk Order.
+- Chunk Reference.
+- Content Fingerprint.
+- Format Version.
+- Compression Information.
+
+Manifest phải được mã hóa và xác thực.
+
+## 9.6. Tối ưu GitHub API
+
+- Không clone toàn bộ repository.
+- Không commit riêng từng file nếu có thể gom nhóm an toàn.
+- Sử dụng Git Data API để tạo blob, tree và commit phù hợp.
+- Kiểm soát kích thước batch.
+- Kiểm tra branch revision trước khi cập nhật.
+- Retry có giới hạn.
+- Tôn trọng rate limit.
+- Không tạo commit khi dữ liệu không thay đổi.
+- Không tự động force push.
+- Xác minh trạng thái remote khi request bị gián đoạn.
+
+---
+
+# 10. Mô hình dữ liệu
+
+## 10.1. Table: vaults
+
+| Field             | Type    |
+| ----------------- | ------- |
+| id                | TEXT PK |
+| vault_id          | TEXT    |
+| repository_owner  | TEXT    |
+| repository_name   | TEXT    |
+| repository_branch | TEXT    |
+| format_version    | INTEGER |
+| schema_version    | INTEGER |
+| catalog_revision  | TEXT    |
+| created_at        | INTEGER |
+| last_sync_at      | INTEGER |
+
+## 10.2. Table: media_assets
+
+| Field         | Type    |
+| ------------- | ------- |
+| id            | TEXT PK |
+| vault_id      | TEXT    |
+| object_id     | TEXT    |
+| original_name | TEXT    |
+| media_type    | TEXT    |
+| mime_type     | TEXT    |
+| original_size | INTEGER |
+| width         | INTEGER |
+| height        | INTEGER |
+| duration      | REAL    |
+| created_at    | INTEGER |
+| modified_at   | INTEGER |
+| thumbnail_id  | TEXT    |
+| sync_status   | TEXT    |
+
+## 10.3. Table: local_asset_links
+
+| Field            | Type    |
+| ---------------- | ------- |
+| id               | TEXT PK |
+| asset_id         | TEXT    |
+| device_id        | TEXT    |
+| local_identifier | TEXT    |
+| local_path       | TEXT    |
+| last_seen_at     | INTEGER |
+| local_available  | INTEGER |
+
+Local Identifier chỉ có giá trị trên thiết bị tương ứng.
+
+## 10.4. Table: storage_objects
+
+| Field          | Type    |
+| -------------- | ------- |
+| id             | TEXT PK |
+| vault_id       | TEXT    |
+| fingerprint    | TEXT    |
+| original_size  | INTEGER |
+| encrypted_size | INTEGER |
+| chunk_count    | INTEGER |
+| manifest_path  | TEXT    |
+| format_version | INTEGER |
+| created_at     | INTEGER |
+| verified_at    | INTEGER |
+
+## 10.5. Table: media_chunks
+
+| Field          | Type    |
+| -------------- | ------- |
+| id             | TEXT PK |
+| object_id      | TEXT    |
+| chunk_index    | INTEGER |
+| chunk_size     | INTEGER |
+| encrypted_size | INTEGER |
+| remote_path    | TEXT    |
+| integrity_hash | TEXT    |
+| upload_status  | TEXT    |
+
+## 10.6. Table: sync_jobs
+
+| Field           | Type    |
+| --------------- | ------- |
+| id              | TEXT PK |
+| asset_id        | TEXT    |
+| job_type        | TEXT    |
+| status          | TEXT    |
+| progress        | REAL    |
+| uploaded_bytes  | INTEGER |
+| total_bytes     | INTEGER |
+| retry_count     | INTEGER |
+| last_error_code | TEXT    |
+| created_at      | INTEGER |
+| updated_at      | INTEGER |
+
+## 10.7. Table: albums
+
+| Field          | Type    |
+| -------------- | ------- |
+| id             | TEXT PK |
+| vault_id       | TEXT    |
+| name           | TEXT    |
+| cover_asset_id | TEXT    |
+| created_at     | INTEGER |
+| updated_at     | INTEGER |
+
+## 10.8. Table: album_assets
+
+| Field    | Type    |
+| -------- | ------- |
+| album_id | TEXT    |
+| asset_id | TEXT    |
+| added_at | INTEGER |
+
+## 10.9. Table: cache_entries
+
+| Field             | Type    |
+| ----------------- | ------- |
+| id                | TEXT PK |
+| asset_id          | TEXT    |
+| cache_type        | TEXT    |
+| storage_reference | TEXT    |
+| size              | INTEGER |
+| last_access_at    | INTEGER |
+
+## 10.10. Table: sync_sources
+
+| Field            | Type    |
+| ---------------- | ------- |
+| id               | TEXT PK |
+| source_type      | TEXT    |
+| source_reference | TEXT    |
+| enabled          | INTEGER |
+| last_scan_at     | INTEGER |
+| scan_cursor      | TEXT    |
+
+## 10.11. Quy tắc database
+
+- Không lưu Master Key plaintext.
+- Không lưu GitHub Token.
+- Có database migration.
+- Có transaction.
+- Có foreign key.
+- Có index phù hợp.
+- Bảo vệ metadata nhạy cảm.
+- Không phụ thuộc database local để khôi phục Vault.
+- Hỗ trợ SQLite trên native platform.
+- Hỗ trợ database tương thích Web.
+- Schema nghiệp vụ thống nhất giữa các nền tảng.
+
+---
+
+# 11. Thiết kế UI/UX
+
+## 11.1. Định hướng
+
+- Modern minimal design.
+- Privacy-first interface.
+- Adaptive Layout.
+- Light Mode.
+- Dark Mode.
+- Smooth transitions.
+- Responsive Gallery.
+- Gesture support.
+- Keyboard support trên desktop.
+- Không hiển thị quá nhiều thông tin kỹ thuật.
+
+## 11.2. Mobile Navigation
+
+Bottom Navigation gồm:
+
+1. Photos.
+2. Albums.
+3. Backup.
+4. Settings.
+
+## 11.3. Desktop và Web Navigation
+
+Sidebar gồm:
+
+- Library.
+- Photos.
+- Videos.
+- Albums.
+- Backup.
+- Upload Queue.
+- Storage.
+- Settings.
+
+Không sử dụng giao diện mobile kéo giãn đơn thuần cho desktop.
+
+## 11.4. Danh sách màn hình
+
+| ID     | Screen                 |
+| ------ | ---------------------- |
+| UI-001 | Splash Screen          |
+| UI-002 | Welcome                |
+| UI-003 | Connect GitHub         |
+| UI-004 | Repository Selection   |
+| UI-005 | Create Vault           |
+| UI-006 | Restore Existing Vault |
+| UI-007 | Recovery Key Setup     |
+| UI-008 | Unlock Vault           |
+| UI-009 | Photo Permission       |
+| UI-010 | Folder Selection       |
+| UI-011 | Photos Gallery         |
+| UI-012 | Photo Viewer           |
+| UI-013 | Video Player           |
+| UI-014 | Albums                 |
+| UI-015 | Album Detail           |
+| UI-016 | Backup Dashboard       |
+| UI-017 | Upload Queue           |
+| UI-018 | Storage Management     |
+| UI-019 | Free Up Space          |
+| UI-020 | Restore Data           |
+| UI-021 | Settings               |
+| UI-022 | Security Settings      |
+| UI-023 | Repository Settings    |
+| UI-024 | Auto Backup Settings   |
+| UI-025 | Folder Sync Settings   |
+| UI-026 | Cache Settings         |
+| UI-027 | Error Details          |
+| UI-028 | Export Vault           |
+
+## 11.5. Gallery
+
+Màn hình Gallery phải hiển thị:
+
+- Ngày tháng.
+- Thumbnail.
+- Trạng thái backup.
+- Ảnh và video.
+- Bộ lọc.
+- Tìm kiếm.
+- Multi-selection.
+- Tiến trình tải.
+
+Số lượng cột được điều chỉnh theo kích thước màn hình.
+
+## 11.6. Backup Dashboard
+
+- Tổng số ảnh.
+- Tổng số video.
+- Số file đã sao lưu.
+- Số file chưa sao lưu.
+- Số file lỗi.
+- Dung lượng dữ liệu.
+- Tổng tiến độ.
+- Tốc độ upload.
+- Thời gian đồng bộ gần nhất.
+- Sync Now.
+- Pause.
+- Resume.
+- Retry Failed.
+
+## 11.7. Storage Management
+
+- Original Size.
+- Encrypted Size.
+- Repository Usage.
+- Encryption Overhead.
+- Cache Usage.
+- Pending Upload.
+- Deduplicated Size.
+- Free Up Space.
+- Clear Cache.
+
+## 11.8. Settings
+
+- GitHub Account.
+- Repository.
+- Security.
+- Recovery Key.
+- Auto Backup.
+- Folder Sync.
+- Network Preferences.
+- Cache.
+- Restore.
+- Export.
+- Language.
+- Appearance.
+- About.
+
+Chỉ hiển thị chức năng được hỗ trợ trên nền tảng đang sử dụng.
+
+---
+
+# 12. Kiến trúc kỹ thuật
+
+## 12.1. Technology Stack
+
+| Thành phần           | Công nghệ đề xuất                             |
+| -------------------- | --------------------------------------------- |
+| Framework            | Flutter                                       |
+| Language             | Dart                                          |
+| UI                   | Material 3                                    |
+| Adaptive Layout      | Flutter Responsive Widgets                    |
+| State Management     | Riverpod                                      |
+| Routing              | GoRouter                                      |
+| Local Database       | Drift + SQLite                                |
+| Web Database         | Drift WASM / Browser Storage                  |
+| Encryption           | Dart cryptography hoặc native-capable adapter |
+| Binary Processing    | Uint8List / Stream                            |
+| Key Derivation       | HKDF-SHA256                                   |
+| Deduplication        | HMAC-SHA256                                   |
+| Networking           | Dio                                           |
+| GitHub               | REST API / Git Data API                       |
+| Media Library        | photo_manager hoặc platform adapter           |
+| File Selection       | file_picker                                   |
+| File System          | Platform-specific adapter                     |
+| Directory Management | path_provider và adapter                      |
+| Secure Storage       | flutter_secure_storage và adapter             |
+| Biometric            | local_auth và adapter                         |
+| Background Mobile    | workmanager và native adapter                 |
+| Video Playback       | media_kit hoặc player phù hợp từng nền tảng   |
+| Image Loading        | Flutter Image Pipeline                        |
+| Cache                | Custom Encrypted LRU Cache                    |
+| Testing              | flutter_test                                  |
+| Integration Testing  | integration_test                              |
+| Build Pipeline       | GitHub Actions                                |
+| Web Hosting          | Static Hosting                                |
+
+Các package cụ thể phải được kiểm tra khả năng hỗ trợ nền tảng, phiên bản Flutter SDK, giấy phép và hiệu năng trước khi lựa chọn chính thức.
+
+## 12.2. Ràng buộc công nghệ
+
+- Flutter + Dart là framework chính thức.
+- Không React Native.
+- Không ReactJS làm frontend riêng.
+- Không WebView.
+- Không backend trung gian.
+- Không Firebase backend.
+- Không database server.
+- Không Rust Core trong phiên bản đầu tiên.
+- Không duy trì logic mã hóa khác nhau cho mỗi nền tảng.
+- Cho phép native plugin nếu thực sự cần thiết.
+- Cho phép conditional import cho các API không tương thích Web.
+
+## 12.3. Kiến trúc phân lớp
+
+```
+Presentation Layer
+├── Mobile UI
+├── Desktop UI
+└── Web UI
+
+Application Layer
+├── Vault Service
+├── Backup Service
+├── Restore Service
+├── Gallery Service
+└── Sync Service
+
+Domain Layer
+├── Media Asset
+├── Storage Object
+├── Vault
+├── Album
+├── Sync Job
+└── Business Rules
+
+Core Engine
+├── Crypto Engine
+├── KCV Binary Codec
+├── Chunk Engine
+├── Integrity Engine
+├── Deduplication Engine
+└── Key Derivation Engine
+
+Infrastructure Layer
+├── GitHub Storage Provider
+├── Local Database
+├── Secure Storage
+├── File System
+└── Encrypted Cache
+
+Platform Adapter
+├── Android
+├── iOS
+├── Web
+├── macOS
+├── Windows
+└── Linux
+```
+
+## 12.4. Platform Adapter
+
+Các interface dùng chung đề xuất:
+
+```
+MediaSourceAdapter
+FileSystemAdapter
+SecureStorageAdapter
+BackgroundTaskAdapter
+VideoPlaybackAdapter
+ThumbnailAdapter
+LocalAuthenticationAdapter
+DatabaseAdapter
+FileExportAdapter
+```
+
+Ứng dụng phải phát hiện capability của nền tảng trước khi hiển thị hoặc thực thi chức năng tương ứng.
+
+Không sử dụng trực tiếp API đặc thù hệ điều hành trong business logic dùng chung.
+
+---
+
+# 13. Cấu trúc source code
+
+```
+kct_vault/
+├── lib/
+│   ├── main.dart
+│   ├── app/
+│   │   ├── app.dart
+│   │   ├── router.dart
+│   │   └── bootstrap.dart
+│   ├── core/
+│   │   ├── crypto/
+│   │   │   ├── crypto_engine.dart
+│   │   │   ├── key_derivation.dart
+│   │   │   └── nonce_manager.dart
+│   │   ├── codec/
+│   │   │   ├── kcv_encoder.dart
+│   │   │   ├── kcv_decoder.dart
+│   │   │   └── kcv_header.dart
+│   │   ├── chunk/
+│   │   ├── integrity/
+│   │   ├── deduplication/
+│   │   ├── compression/
+│   │   ├── network/
+│   │   └── errors/
+│   ├── domain/
+│   │   ├── entities/
+│   │   ├── models/
+│   │   ├── repositories/
+│   │   └── usecases/
+│   ├── services/
+│   │   ├── github/
+│   │   ├── vault/
+│   │   ├── media/
+│   │   ├── backup/
+│   │   ├── restore/
+│   │   ├── sync/
+│   │   ├── cache/
+│   │   └── security/
+│   ├── database/
+│   │   ├── database.dart
+│   │   ├── tables/
+│   │   ├── dao/
+│   │   └── migrations/
+│   ├── platform/
+│   │   ├── interfaces/
+│   │   ├── mobile/
+│   │   ├── desktop/
+│   │   └── web/
+│   ├── features/
+│   │   ├── onboarding/
+│   │   ├── authentication/
+│   │   ├── gallery/
+│   │   ├── albums/
+│   │   ├── viewer/
+│   │   ├── player/
+│   │   ├── backup/
+│   │   ├── restore/
+│   │   ├── storage/
+│   │   ├── security/
+│   │   └── settings/
+│   ├── providers/
+│   ├── shared/
+│   │   ├── widgets/
+│   │   ├── layouts/
+│   │   ├── constants/
+│   │   └── utils/
+│   ├── theme/
+│   └── l10n/
+├── android/
+├── ios/
+├── web/
+├── macos/
+├── windows/
+├── linux/
+├── assets/
+├── test/
+│   ├── crypto/
+│   ├── codec/
+│   ├── storage/
+│   ├── sync/
+│   └── security/
+├── integration_test/
+├── docs/
+│   ├── BRD.md
+│   ├── SRS.md
+│   ├── ARCHITECTURE.md
+│   ├── KCV_FORMAT.md
+│   ├── SECURITY.md
+│   ├── PLATFORM_MATRIX.md
+│   └── TEST_PLAN.md
+├── .github/
+│   └── workflows/
+├── pubspec.yaml
+├── analysis_options.yaml
+└── README.md
+```
+
+---
+
+# 14. Quản lý lỗi
+
+| Code    | Error                           | Hành động                |
+| ------- | ------------------------------- | ------------------------ |
+| KCV-001 | Network unavailable             | Chờ kết nối              |
+| KCV-002 | Invalid token                   | Xác thực lại             |
+| KCV-003 | Token expired                   | Cập nhật token           |
+| KCV-004 | Permission denied               | Kiểm tra quyền           |
+| KCV-005 | Repository not found            | Chọn repository          |
+| KCV-006 | Public repository               | Dừng đồng bộ             |
+| KCV-007 | Repository capacity             | Cảnh báo                 |
+| KCV-008 | API rate limit                  | Backoff                  |
+| KCV-009 | Encryption failed               | Retry                    |
+| KCV-010 | Decryption failed               | Từ chối dữ liệu          |
+| KCV-011 | Invalid recovery key            | Nhập lại                 |
+| KCV-012 | Integrity check failed          | Báo dữ liệu hỏng         |
+| KCV-013 | Missing chunk                   | Kiểm tra hoặc tải lại    |
+| KCV-014 | Upload failed                   | Retry                    |
+| KCV-015 | Download failed                 | Retry                    |
+| KCV-016 | Local storage insufficient      | Dọn cache                |
+| KCV-017 | Media permission denied         | Yêu cầu cấp quyền        |
+| KCV-018 | Unsupported codec               | Tải file gốc             |
+| KCV-019 | Commit conflict                 | Merge hoặc retry         |
+| KCV-020 | Unsupported KCV version         | Cập nhật ứng dụng        |
+| KCV-021 | Platform capability unavailable | Thông báo giới hạn       |
+| KCV-022 | Browser storage quota           | Giảm cache               |
+| KCV-023 | Source file changed             | Quét lại file            |
+| KCV-024 | Vault locked                    | Yêu cầu mở khóa          |
+| KCV-025 | Missing source file             | Bỏ qua và thông báo      |
+| KCV-026 | Invalid manifest                | Từ chối khôi phục        |
+| KCV-027 | Catalog revision conflict       | Đồng bộ lại catalog      |
+| KCV-028 | Secure storage unavailable      | Yêu cầu cấu hình phù hợp |
+
+Log không được chứa khóa, token, nội dung ảnh hoặc metadata nhạy cảm không cần thiết.
+
+---
+
+# 15. Yêu cầu phi chức năng
+
+## 15.1. Bảo mật
+
+| ID     | Requirement                |
+| ------ | -------------------------- |
+| SEC-01 | AES-256-GCM                |
+| SEC-02 | HTTPS                      |
+| SEC-03 | Secure Random Key          |
+| SEC-04 | Unique Nonce               |
+| SEC-05 | Authenticated Metadata     |
+| SEC-06 | Secure Storage             |
+| SEC-07 | Recovery Key               |
+| SEC-08 | Encrypted Thumbnail        |
+| SEC-09 | Encrypted Catalog          |
+| SEC-10 | Encrypted Manifest         |
+| SEC-11 | No Plaintext Logging       |
+| SEC-12 | Least Privilege Token      |
+| SEC-13 | Protected Temporary Files  |
+| SEC-14 | Key Separation             |
+| SEC-15 | Integrity Verification     |
+| SEC-16 | App Lock                   |
+| SEC-17 | Dependency Security Review |
+| SEC-18 | Web XSS Protection         |
+| SEC-19 | No Unauthorized Analytics  |
+| SEC-20 | Secure Release Pipeline    |
+
+Phiên bản Web phải áp dụng chính sách bảo mật nội dung phù hợp, hạn chế script bên ngoài và không đưa khóa bí mật vào source code build.
+
+## 15.2. Hiệu năng
+
+| Chỉ tiêu               | Mục tiêu đề xuất                                       |
+| ---------------------- | ------------------------------------------------------ |
+| Encryption Overhead    | Dưới 0,1% với file từ 1 MiB, chưa tính metadata        |
+| Restore Accuracy       | Giống file gốc từng byte                               |
+| Duplicate Object       | Không phát sinh object trùng nội dung                  |
+| Gallery Cache Load     | Dưới 2 giây với 1.000 bản ghi trên thiết bị tham chiếu |
+| Large File Processing  | Xử lý theo chunk                                       |
+| UI Responsiveness      | Không đóng băng UI khi mã hóa                          |
+| Upload Recovery        | Tiếp tục từ chunk chưa hoàn thành                      |
+| Gallery Pagination     | Tải theo nhu cầu                                       |
+| Cloud Plaintext Upload | 0 trường hợp                                           |
+| Cache                  | Duy trì giới hạn cấu hình                              |
+
+Các chỉ tiêu phải được benchmark riêng trên từng nền tảng.
+
+Sử dụng Dart Isolate trên nền tảng hỗ trợ và cơ chế xử lý bất đồng bộ hoặc worker phù hợp trên Web.
+
+## 15.3. Reliability
+
+- Persistent Sync Queue.
+- Idempotent Upload.
+- Retry có giới hạn.
+- Exponential Backoff.
+- Atomic Local Transaction.
+- Remote Commit Verification.
+- Conflict Detection.
+- Data Integrity Check.
+- Safe Restore.
+- Crash Recovery.
+- Không làm mất ảnh gốc khi backup thất bại.
+
+## 15.4. Compatibility
+
+- Định dạng KCV tương thích chéo sáu nền tảng.
+- Cùng dữ liệu kiểm thử mật mã trên mọi nền tảng.
+- Có khả năng đọc phiên bản định dạng cũ.
+- Có database migration.
+- Hỗ trợ kích thước màn hình khác nhau.
+- Hỗ trợ codec theo capability thực tế.
+
+## 15.5. Maintainability
+
+- Modular Architecture.
+- Separation of Concerns.
+- Shared Business Logic.
+- Dependency Injection.
+- Reusable Widgets.
+- Unit Testing.
+- Integration Testing.
+- Platform Adapter Testing.
+- Documented Public Interfaces.
+- Versioned Storage Format.
+- Automated Build.
+
+## 15.6. Accessibility
+
+- Hỗ trợ screen reader.
+- Font scaling.
+- Contrast phù hợp.
+- Keyboard navigation trên desktop và Web.
+- Không sử dụng màu sắc làm dấu hiệu trạng thái duy nhất.
+
+---
+
+# 16. Business Rules
+
+| ID       | Quy tắc                                        |
+| -------- | ---------------------------------------------- |
+| RULE-001 | Chỉ sử dụng Private Repository                 |
+| RULE-002 | Mã hóa tại thiết bị                            |
+| RULE-003 | Giải mã tại thiết bị                           |
+| RULE-004 | Không lưu khóa plaintext trên cloud            |
+| RULE-005 | Không lưu dữ liệu bằng HEX                     |
+| RULE-006 | Không giảm chất lượng mặc định                 |
+| RULE-007 | Không tự ý xóa file gốc                        |
+| RULE-008 | Không upload object trùng                      |
+| RULE-009 | Không đánh dấu SYNCED khi thiếu chunk          |
+| RULE-010 | Không clone toàn bộ repository                 |
+| RULE-011 | Không tải toàn bộ ảnh khi mở Gallery           |
+| RULE-012 | Không bỏ qua lỗi xác thực                      |
+| RULE-013 | Không ghi đè catalog gây mất dữ liệu           |
+| RULE-014 | Không yêu cầu backend                          |
+| RULE-015 | Sử dụng một Flutter codebase                   |
+| RULE-016 | Không sử dụng WebView                          |
+| RULE-017 | File KCV tương thích mọi nền tảng              |
+| RULE-018 | Xóa local không xóa cloud                      |
+| RULE-019 | Không ghi token hoặc khóa vào log              |
+| RULE-020 | Không né tránh giới hạn GitHub                 |
+| RULE-021 | Không sử dụng dữ liệu giả khi nghiệm thu       |
+| RULE-022 | Không thực thi chức năng nền tảng không hỗ trợ |
+| RULE-023 | Không tự động force push                       |
+| RULE-024 | Không coi GitHub là bản sao lưu duy nhất       |
+| RULE-025 | Không lưu dữ liệu cá nhân không cần thiết      |
+
+---
+
+# 17. Tiêu chí nghiệm thu
+
+## 17.1. GitHub và Vault
+
+| ID     | Scenario                 | Expected Result      |
+| ------ | ------------------------ | -------------------- |
+| AC-001 | Token hợp lệ             | Kết nối thành công   |
+| AC-002 | Token sai                | Từ chối              |
+| AC-003 | Public repository        | Từ chối              |
+| AC-004 | Khởi tạo Vault mới       | Thành công           |
+| AC-005 | Mở Vault cũ              | Không ghi đè         |
+| AC-006 | Repository chuyển public | Dừng upload          |
+| AC-007 | Token hết hạn            | Yêu cầu xác thực lại |
+| AC-008 | Commit xung đột          | Không mất dữ liệu    |
+
+## 17.2. Mã hóa
+
+| ID     | Scenario               | Expected Result          |
+| ------ | ---------------------- | ------------------------ |
+| AC-009 | Mã hóa JPEG            | Tạo KCV                  |
+| AC-010 | Mã hóa HEIC            | Tạo KCV                  |
+| AC-011 | Mã hóa video           | Thành công               |
+| AC-012 | Giải mã file           | Hash giống file gốc      |
+| AC-013 | Sai khóa               | Từ chối                  |
+| AC-014 | Ciphertext bị thay đổi | Phát hiện                |
+| AC-015 | Header bị thay đổi     | Phát hiện                |
+| AC-016 | Chunk bị tráo đổi      | Phát hiện                |
+| AC-017 | Chunk bị thiếu         | Từ chối khôi phục đầy đủ |
+| AC-018 | Repository inspection  | Không có ảnh plaintext   |
+| AC-019 | Log inspection         | Không có khóa hoặc token |
+
+## 17.3. Đồng bộ
+
+| ID     | Scenario                     | Expected Result            |
+| ------ | ---------------------------- | -------------------------- |
+| AC-020 | Upload ảnh mới               | Thành công                 |
+| AC-021 | Upload ảnh trùng             | Không tạo object trùng     |
+| AC-022 | Upload video lớn             | Chia chunk                 |
+| AC-023 | Mất mạng                     | Có thể tiếp tục            |
+| AC-024 | App bị đóng                  | Khôi phục hàng đợi phù hợp |
+| AC-025 | Rate limit                   | Backoff                    |
+| AC-026 | Cache đầy                    | Dọn cache hoặc tạm dừng    |
+| AC-027 | Repository đạt ngưỡng        | Cảnh báo                   |
+| AC-028 | File thay đổi khi đang xử lý | Phát hiện và xử lý lại     |
+
+## 17.4. Gallery và Recovery
+
+| ID     | Scenario           | Expected Result      |
+| ------ | ------------------ | -------------------- |
+| AC-029 | Mở Gallery         | Hiển thị thumbnail   |
+| AC-030 | Mở ảnh cloud       | Tải và giải mã       |
+| AC-031 | Xem video hỗ trợ   | Phát được            |
+| AC-032 | Codec không hỗ trợ | Tải được file gốc    |
+| AC-033 | Xóa cache          | Cloud không thay đổi |
+| AC-034 | Recovery Key đúng  | Mở Vault             |
+| AC-035 | Recovery Key sai   | Từ chối              |
+| AC-036 | Cài lại ứng dụng   | Khôi phục Vault      |
+| AC-037 | Xuất file gốc      | Nội dung chính xác   |
+
+## 17.5. Cross-platform
+
+| ID     | Scenario                      | Expected Result     |
+| ------ | ----------------------------- | ------------------- |
+| AC-038 | Android mã hóa, iOS giải mã   | Thành công          |
+| AC-039 | iOS mã hóa, Web giải mã       | Thành công          |
+| AC-040 | Web mã hóa, Windows giải mã   | Thành công          |
+| AC-041 | Windows mã hóa, macOS giải mã | Thành công          |
+| AC-042 | macOS mã hóa, Linux giải mã   | Thành công          |
+| AC-043 | Linux mã hóa, Android giải mã | Thành công          |
+| AC-044 | Cùng Vault trên sáu nền tảng  | Catalog nhất quán   |
+| AC-045 | Chạy bộ test vector chung     | Kết quả tương thích |
+
+Ngoài các trường hợp mẫu, phải kiểm tra toàn bộ ma trận mã hóa và giải mã giữa sáu nền tảng.
+
+## 17.6. Build
+
+| ID     | Scenario                | Expected Result      |
+| ------ | ----------------------- | -------------------- |
+| AC-046 | Flutter Analyze         | Không có lỗi         |
+| AC-047 | Flutter Unit Test       | Pass                 |
+| AC-048 | Android Build           | Thành công           |
+| AC-049 | iOS Build               | Thành công           |
+| AC-050 | Web Build               | Thành công           |
+| AC-051 | macOS Build             | Thành công           |
+| AC-052 | Windows Build           | Thành công           |
+| AC-053 | Linux Build             | Thành công           |
+| AC-054 | Source inspection       | Một Flutter codebase |
+| AC-055 | Architecture inspection | Không backend riêng  |
+| AC-056 | Mobile inspection       | Không WebView        |
+
+## 17.7. Advanced Backup – P1
+
+| ID     | Scenario                                | Expected Result              |
+| ------ | --------------------------------------- | ---------------------------- |
+| AC-057 | Ảnh mới trên mobile                     | Được phát hiện               |
+| AC-058 | Mobile backup khi OS cấp quyền chạy nền | Thành công                   |
+| AC-059 | File mới trong thư mục desktop          | Được phát hiện               |
+| AC-060 | Hai thiết bị upload đồng thời           | Không mất bản ghi            |
+| AC-061 | Xóa ảnh local đã xác minh               | Cloud không thay đổi         |
+| AC-062 | Thêm ảnh vào nhiều album                | Không nhân bản object        |
+| AC-063 | Xóa tham chiếu cloud                    | Không xóa object còn sử dụng |
+
+---
+
+# 18. Chiến lược kiểm thử
+
+## 18.1. Unit Test
+
+- Crypto Engine.
+- Key Derivation.
+- Nonce Management.
+- KCV Encoder.
+- KCV Decoder.
+- Chunk Manager.
+- Deduplication.
+- Integrity Verification.
+- Manifest Parser.
+- Catalog Merge.
+- Cache Manager.
+
+## 18.2. Integration Test
+
+- GitHub Authentication.
+- Repository Initialization.
+- Blob Upload.
+- Batch Commit.
+- Download.
+- Restore.
+- Sync Queue.
+- Error Recovery.
+- Database Migration.
+- Cross-device Restore.
+
+## 18.3. Security Test
+
+- Wrong Key.
+- Modified Ciphertext.
+- Modified Header.
+- Missing Chunk.
+- Reordered Chunk.
+- Invalid Manifest.
+- Malformed Binary.
+- Unauthorized Repository.
+- Token Exposure.
+- Key Exposure.
+- Plaintext Cache Exposure.
+- Web XSS Review.
+- Dependency Vulnerability Review.
+
+## 18.4. Performance Test
+
+Kiểm thử trên các nhóm dữ liệu:
+
+| Dataset        | Quy mô                        |
+| -------------- | ----------------------------- |
+| Small Photo    | 100 KiB                       |
+| Standard Photo | 5 MiB                         |
+| RAW Photo      | 30 MiB                        |
+| Small Video    | 20 MiB                        |
+| Medium Video   | 100 MiB                       |
+| Large Video    | 500 MiB                       |
+| Gallery        | 1.000 bản ghi                 |
+| Large Gallery  | 10.000 bản ghi mô phỏng local |
+
+Đo lường:
+
+- Encryption Speed.
+- Decryption Speed.
+- Peak Memory.
+- CPU Usage.
+- Upload Speed.
+- Download Speed.
+- Cache Efficiency.
+- Repository Growth.
+- Number of API Requests.
+
+Các bài test dữ liệu lớn có thể chạy local hoặc trên môi trường thử nghiệm phù hợp, không bắt buộc upload toàn bộ lên GitHub.
+
+---
+
+# 19. CI/CD
+
+Sử dụng GitHub Actions để quản lý build.
+
+## 19.1. Build Matrix
+
+| Target  | Runner dự kiến |
+| ------- | -------------- |
+| Android | Linux          |
+| iOS     | macOS          |
+| Web     | Linux          |
+| macOS   | macOS          |
+| Windows | Windows        |
+| Linux   | Linux          |
+
+## 19.2. Pipeline
+
+```
+Source Commit
+     ↓
+Dependency Install
+     ↓
+Flutter Analyze
+     ↓
+Unit Test
+     ↓
+Security Checks
+     ↓
+Platform Build Matrix
+     ↓
+Integration Test
+     ↓
+Build Artifacts
+     ↓
+Release
+```
+
+## 19.3. Yêu cầu
+
+- Build độc lập cho từng nền tảng.
+- Không commit khóa ký ứng dụng.
+- Không commit GitHub Token của người dùng.
+- Có version management.
+- Có changelog.
+- Có build artifact.
+- Có tài liệu cài đặt.
+- Web deployment phải sử dụng HTTPS.
+- iOS và macOS distribution phải đáp ứng yêu cầu ký ứng dụng tương ứng.
+
+---
+
+# 20. Lộ trình phát triển
+
+## V0.1 – Core Proof of Concept
+
+Mục tiêu: Kiểm chứng kiến trúc Flutter và định dạng lưu trữ.
+
+- Khởi tạo Flutter project đủ sáu target.
+- Build thử toàn bộ target.
+- Crypto Engine.
+- KCV Binary Codec.
+- Key Derivation.
+- Nonce Management.
+- Cross-platform Test Vectors.
+- GitHub Connection.
+- Upload một file ảnh.
+- Download và giải mã.
+- So sánh SHA-256.
+- Đo overhead.
+- Kiểm chứng giới hạn GitHub.
+
+## V0.2 – Universal Gallery
+
+- Onboarding.
+- Repository Selection.
+- Vault Initialization.
+- Local Database.
+- File Picker.
+- Thumbnail Engine.
+- Gallery.
+- Photo Viewer.
+- Adaptive Mobile/Desktop UI.
+- Encrypted Cache.
+
+## V0.3 – Video and Large File
+
+- Chunk Engine.
+- Video Encryption.
+- Video Upload.
+- Resume Upload.
+- Manifest Management.
+- Video Restore.
+- Native/Web Player Adapter.
+- Memory Optimization.
+
+## V0.4 – Sync and Recovery
+
+- Persistent Queue.
+- Retry.
+- Deduplication.
+- Recovery Key.
+- Cross-device Restore.
+- Catalog Revision.
+- Backup Dashboard.
+- Storage Management.
+
+## V0.5 – Automatic Backup
+
+- Mobile Media Scanner.
+- Android Background Adapter.
+- iOS Background Adapter.
+- Desktop Folder Watcher.
+- Network Preferences.
+- Charging Preferences.
+- Incremental Scan.
+- Conflict Management.
+
+## V1.0 – Universal Release
+
+- Hoàn thành chức năng P0 và P1 cần thiết cho sao lưu tự động.
+- Build đủ sáu nền tảng.
+- Hoàn thiện UI/UX.
+- Security Review.
+- Cross-platform Testing.
+- Performance Testing.
+- Restore Testing.
+- Tài liệu sử dụng.
+- Phát hành build thử nghiệm.
+
+## V1.1 – Optimization
+
+- Streaming Video.
+- Advanced Cache.
+- Optional Lossless Compression.
+- Tối ưu GitHub Commit.
+- Tối ưu catalog phân đoạn.
+- Tối ưu memory.
+- Tối ưu pin.
+- Tối ưu tốc độ đồng bộ.
+
+---
+
+# 21. Rủi ro dự án
+
+| ID   | Rủi ro                                    | Mức độ     | Phương án                          |
+| ---- | ----------------------------------------- | ---------- | ---------------------------------- |
+| R-01 | GitHub không phù hợp lưu ảnh quy mô lớn   | Cao        | Thử nghiệm có giới hạn             |
+| R-02 | GitHub thay đổi chính sách                | Cao        | Kiểm tra điều khoản, hỗ trợ export |
+| R-03 | Repository tăng dung lượng do Git history | Cao        | Immutable Object, Batch Commit     |
+| R-04 | Mất Recovery Key                          | Cao        | Quy trình sao lưu khóa             |
+| R-05 | Tài khoản GitHub bị khóa                  | Cao        | Duy trì bản sao độc lập            |
+| R-06 | iOS giới hạn chạy nền                     | Cao        | Foreground và background phù hợp   |
+| R-07 | Android giới hạn chạy nền                 | Trung bình | OS Scheduling                      |
+| R-08 | Web bị XSS                                | Cao        | CSP, kiểm soát dependency          |
+| R-09 | Browser Storage bị xóa                    | Trung bình | Khôi phục từ remote                |
+| R-10 | Package không hỗ trợ đủ nền tảng          | Cao        | Platform Adapter                   |
+| R-11 | Codec video không tương thích             | Trung bình | Player Adapter, Export Original    |
+| R-12 | Dart xử lý file lớn tốn RAM               | Cao        | Chunk Processing                   |
+| R-13 | Nhiều thiết bị ghi đồng thời              | Cao        | Revision Control                   |
+| R-14 | Cache làm lộ dữ liệu                      | Cao        | Encrypted Cache                    |
+| R-15 | GitHub API Rate Limit                     | Trung bình | Backoff và Batch                   |
+| R-16 | Dữ liệu remote bị thay đổi                | Cao        | Integrity Verification             |
+| R-17 | Repository chuyển public                  | Cao        | Dừng upload                        |
+| R-18 | Build iOS/macOS thiếu signing             | Trung bình | Chuẩn bị chứng chỉ hợp lệ          |
+| R-19 | Web không hỗ trợ API đặc thù              | Trung bình | Capability Detection               |
+| R-20 | Lộ kích thước và thời điểm upload         | Trung bình | Công bố giới hạn riêng tư          |
+
+---
+
+# 22. Definition of Done
+
+KCT Vault V1.0 được xem là hoàn thành khi:
+
+1. Có một Flutter codebase duy nhất.
+2. Build thành công Android.
+3. Build thành công iOS.
+4. Build thành công Web.
+5. Build thành công macOS.
+6. Build thành công Windows.
+7. Build thành công Linux.
+8. Không sử dụng WebView trên mobile.
+9. Không cần backend riêng.
+10. Kết nối GitHub Private Repository thành công.
+11. Upload được ảnh và video thực tế.
+12. Toàn bộ nội dung nhạy cảm được mã hóa trước upload.
+13. File KCV tương thích chéo nền tảng.
+14. Khôi phục chính xác file gốc.
+15. Hỗ trợ Recovery Key.
+16. Hỗ trợ Gallery.
+17. Hỗ trợ Photo Viewer.
+18. Hỗ trợ Video Player.
+19. Hỗ trợ Deduplication.
+20. Hỗ trợ Persistent Queue.
+21. Hỗ trợ Resume Upload.
+22. Hỗ trợ quản lý cache.
+23. Hỗ trợ tự động sao lưu mobile trong giới hạn hệ điều hành.
+24. Hỗ trợ đồng bộ thư mục desktop.
+25. Hỗ trợ truy cập Vault từ thiết bị mới.
+26. Không làm mất dữ liệu khi xung đột commit.
+27. Không xuất hiện dữ liệu ảnh plaintext trên GitHub.
+28. Không có khóa hoặc token trong log.
+29. Vượt qua các tiêu chí nghiệm thu bắt buộc.
+30. Có tài liệu build, cài đặt và sử dụng.
+
+Không sử dụng mock API, fake upload, fake progress hoặc dữ liệu demo để thay thế chức năng thực tế khi nghiệm thu.
+
+---
+
+# 23. Quyết định công nghệ chính thức
+
+```
+Project: KCT Vault
+Architecture: Universal Application
+Framework: Flutter
+Language: Dart
+Codebase: Single
+
+Platforms:
+  Android: true
+  iOS: true
+  Web: true
+  macOS: true
+  Windows: true
+  Linux: true
+
+Storage:
+  Provider: GitHub Private Repository
+  Format: KCV Binary V1
+  Encryption: AES-256-GCM
+  Deduplication: HMAC-SHA256
+  Chunking: true
+  EncryptedMetadata: true
+  EncryptedThumbnail: true
+
+ArchitectureConstraints:
+  DedicatedBackend: false
+  WebView: false
+  ReactNative: false
+  ReactJS: false
+  RustCore: false
+  SeparatePlatformBusinessLogic: false
+
+Security:
+  ClientSideEncryption: true
+  SecureKeyStorage: true
+  RecoveryKey: true
+  IntegrityVerification: true
+```
+
+---
+
+# 24. Chỉ thị triển khai
+
+Đội phát triển phải sử dụng Flutter và Dart làm công nghệ chính.
+
+Tất cả chức năng có thể chia sẻ phải được xây dựng trong source dùng chung. Các chức năng đặc thù hệ điều hành phải được tách thành Platform Adapter.
+
+Không tự ý thay đổi framework hoặc xây dựng lại một ứng dụng độc lập cho từng nền tảng.
+
+Không triển khai backend trung gian khi chưa có yêu cầu thay đổi phạm vi.
+
+Ưu tiên kiểm chứng mã hóa, khôi phục và lưu trữ GitHub trước khi đầu tư toàn bộ giao diện.
+
+Mọi chức năng nghiệp vụ phải hoạt động trên dữ liệu thật.
+
+Khi một nền tảng không hỗ trợ chức năng đặc thù, ứng dụng phải thông báo rõ ràng hoặc cung cấp phương thức thay thế phù hợp, không được giả lập trạng thái thành công.
+
+Mục tiêu cuối cùng là một ứng dụng Private Photo Cloud bảo mật, có thể truy cập trên mọi nền tảng, sử dụng chung một kho lưu trữ mã hóa và một bộ source code Flutter.
+
+## **Sơ đồ kiến trúc chính thức**
+
+**Android**
+
+**iOS**
+
+**Web**
+
+**macOS**
+
+**Windows**
+
+**Linux**
+
+# **Flutter + Dart**
+
+Một source code duy nhất
+
+Adaptive UI · Shared Business Logic
+
+### **KCT Vault Core**
+
+Crypto Engine
+
+KCV Binary
+
+Chunk Engine
+
+Sync Engine
+
+Deduplication
+
+Integrity Check
+
+Key Manager
+
+Database
+
+Cache Engine
+
+**GitHub Storage Provider**
+
+REST API · Git Data API · HTTPS
+
+## **GitHub Private Repository**
+
+Images
+
+Videos
+
+Metadata
+
+Encrypted KCV Binary Storage
+
+## **Phạm vi công nghệ đã chốt**
+
+Flutter + Dart
+
+Một source code, sáu nền tảng
+
+GitHub Private Repository
+
+AES-256-GCM Binary
+
+Tự động sao lưu ảnh và video
+
+Backend riêng
+
+React Native
+
+WebView
+
+Rust Core
+
+Lưu trữ bằng HEX
+
+**Lưu ý về bản BRD:** Kích thước chunk 8 MiB, thumbnail 320 px, cấu trúc header 16 byte, giới hạn cache và ngưỡng repository 1 GiB là các thông số tôi chủ động đề xuất, chưa được benchmark. Các package Flutter cũng cần được kiểm chứng trên đủ sáu nền tảng.
+
+Bước tiếp theo nên xây dựng **SRS và đặc tả KCV Binary V1**, sau đó triển khai Proof of Concept để kiểm chứng toàn bộ chu trình mã hóa → upload GitHub → tải về → giải mã chéo nền tảng. Đây là phần lõi quyết định tính khả thi của dự án.

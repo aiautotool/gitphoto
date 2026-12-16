@@ -1,0 +1,10 @@
+// Synthetic known-answer vector only, never use these fixed inputs in production.
+const crypto=require('node:crypto')
+const salt=Buffer.alloc(16,1),nonce=Buffer.alloc(12,2)
+const aad=Buffer.concat([Buffer.from('KCVK'),Buffer.from([1]),salt])
+const key=crypto.pbkdf2Sync('test mật khẩu độc lập',salt,600000,32,'sha256')
+const cipher=crypto.createCipheriv('aes-256-gcm',key,nonce)
+cipher.setAAD(aad)
+const payload=Buffer.alloc(40,3)
+payload.writeBigInt64BE(42n)
+console.log(Buffer.concat([aad,nonce,cipher.update(payload),cipher.final(),cipher.getAuthTag()]).toString('base64'))
