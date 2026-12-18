@@ -1,3 +1,4 @@
+import 'smart_screen.dart';
 import 'key_screen.dart';
 import 'remote_library.dart';
 import 'cloud_status.dart';
@@ -154,6 +155,27 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
+                  if (tab < 2)
+                    IconButton(
+                      tooltip: tab == 1
+                          ? 'Album thông minh'
+                          : 'Tìm kiếm trên máy',
+                      icon: Icon(
+                        tab == 1
+                            ? Icons.auto_awesome_motion_outlined
+                            : Icons.search,
+                        color: teal,
+                      ),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => SmartScreen(
+                            albums: tab == 1,
+                            showBackup: showBackup,
+                          ),
+                        ),
+                      ),
+                    ),
                   if (limited && tab < 2 && !(tab == 0 && remote))
                     TextButton(
                       onPressed: manage,
@@ -327,6 +349,22 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
                         ),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => setState(() => tab = 2),
+                      ),
+                      ListTile(
+                        leading: const Icon(
+                          Icons.auto_awesome_outlined,
+                          color: teal,
+                        ),
+                        title: const Text('AI trên máy và nhãn ảnh'),
+                        subtitle: const Text(
+                          'Phân tích, tìm kiếm và album thông minh',
+                        ),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => SmartScreen(showBackup: showBackup),
+                          ),
+                        ),
                       ),
                       if (Platform.isIOS) const KeyTile(),
                       ListTile(
@@ -655,6 +693,11 @@ class _ViewerState extends State<Viewer> {
           style: const TextStyle(fontSize: 17),
         ),
         actions: [
+          IconButton(
+            tooltip: 'Nhãn ảnh',
+            icon: const Icon(Icons.sell_outlined),
+            onPressed: () => showTags(context, local: a),
+          ),
           IconButton(
             tooltip: 'Mở sao lưu tự động',
             onPressed: widget.showBackup,

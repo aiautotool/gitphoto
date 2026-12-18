@@ -1,3 +1,5 @@
+import 'smart_store.dart';
+import 'smart_jobs.dart';
 import 'takeout.dart';
 import 'package:flutter/services.dart';
 import 'preview_cache.dart';
@@ -181,6 +183,15 @@ Future<bool> syncLibrary(
     final perm = await PhotoManager.getPermissionState(
       requestOption: const PermissionRequestOption(),
     );
+    final git = GitHub(repo, await tokenFor(AccountApi(client)), client)
+      ..identity = identity;
+    Future<bool> active() async =>
+        await store.read(key: 'auto') == config && await allowed();
+    final vault = Archive(git, key, active);
+    await vault.verifyRoot();
+    vault.used = await prefs.getInt('used.$identity') ?? 0;
+    await flushSmart(vault);
+    await prefs.setInt('used.$identity', vault.used);
     if (!perm.hasAccess) throw GitFailure('Cần quyền truy cập Ảnh.');
     final all = await PhotoManager.getAssetPathList(onlyAll: true);
     if (all.isEmpty) {
@@ -189,24 +200,16 @@ Future<bool> syncLibrary(
     }
     final album = all.first;
     final total = await album.assetCountAsync;
-    final git = GitHub(repo, await tokenFor(AccountApi(client)), client)
-      ..identity = identity;
-    Future<bool> active() async =>
-        await store.read(key: 'auto') == config && await allowed();
-    final vault = Archive(git, key, active);
     vault.cacheCatalog = (id, blob) async {
       final cache = await PreviewCache.open(identity, key);
       await cache.write('m-$id.bin', blob);
       final ids = await cache.index();
       await cache.saveIndex([id, ...ids.where((other) => other != id)]);
     };
-    report('Đang kiểm tra kho riêng…');
-    await vault.verifyRoot();
-    final saved = await prefs.getInt('used.$identity') ?? 0;
-    vault.used = saved;
     int count = 0, failed = 0;
     Map<String, String>? tree;
-    int repairs = 0;
+    int repairs = 0, jobs = 0;
+    final autoAi = await prefs.getBool(optInKey(key)) == true;
     final previous = await prefs.getAll();
     for (int page = 0; ; page++) {
       final items = await album.getAssetListPaged(page: page, size: 80);
@@ -214,6 +217,26 @@ Future<bool> syncLibrary(
         final tag = assetTag(key, a);
         if (previous[tag] == true) {
           count++;
+          final oldId = previous['manifest.$tag'];
+          if (autoAi &&
+              oldId is String &&
+              jobs < (background ? 1 : 5) &&
+              previous['ai1.$tag'] != true &&
+              (previous['tries.$tag'] as int? ?? 0) < 3) {
+            await vault.guard();
+            jobs++;
+            final result = await beforeUpload(key, () => localThumb(a));
+            if (result?['state'] == 'AI_DONE') {
+              await indexBackup(vault, oldId, result, local: tag);
+              await prefs.setBool('ai1.$tag', true);
+            } else if (result != null &&
+                (await visionStatus())?['paused'] == false) {
+              await prefs.setInt(
+                'tries.$tag',
+                (previous['tries.$tag'] as int? ?? 0) + 1,
+              );
+            }
+          }
           if (repairs < (background ? 1 : 10) &&
               previous['thumb.$tag'] != true) {
             await vault.guard();
@@ -256,7 +279,13 @@ Future<bool> syncLibrary(
         );
         try {
           progress.value = (tag, CloudState.uploading);
+          final analysis = await beforeUpload(key, () => localThumb(a));
+          await vault.guard();
           final manifestId = await processAsset(vault, a);
+          await indexBackup(vault, manifestId, analysis, local: tag);
+          if (analysis?['state'] == 'AI_DONE') {
+            await prefs.setBool('ai1.$tag', true);
+          }
           await prefs.setString('manifest.$tag', manifestId);
           await prefs.setBool(tag, true);
           progress.value = (tag, CloudState.saved);
@@ -264,6 +293,7 @@ Future<bool> syncLibrary(
 
           try {
             await savePreview(vault, a, manifestId, tag);
+            if (analysis != null) await flushSmart(vault);
           } on GitFailure {
             rethrow;
           } catch (_) {
@@ -282,6 +312,10 @@ Future<bool> syncLibrary(
         }
       }
       if (items.length < 80) break;
+    }
+    if (jobs > 0) {
+      await flushSmart(vault);
+      await prefs.setInt('used.$identity', vault.used);
     }
     report(
       'Đã xác minh $count / $total mục${failed == 0 ? "" : " · $failed mục chưa đọc được hoặc quá lớn"}',

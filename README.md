@@ -1,10 +1,20 @@
-# KCT Vault · 0.6.1
+# KCT Vault · 0.7.0
 
 Trên iPhone chọn **Sao lưu → Đăng nhập GitHub**. Dán mã một lần được tự sao chép trên github.com/login/device, cấp quyền rồi quay về ứng dụng. Chọn kho private có quyền ghi hoặc tạo kho riêng. Lưu khóa khôi phục ngoài thiết bị trước khi bật. Không gửi khóa cho bất kỳ ai.
 
 Ứng dụng yêu cầu scope repo của OAuth App KCT Vault. Quyền này bao trùm các kho khác mà tài khoản có thể truy cập. Chỉ chọn kho dành riêng cho dữ liệu cá nhân và không có cộng tác viên nếu muốn giữ riêng tư. Ngắt kết nối xóa phiên cục bộ và giữ khóa kho. Thu hồi quyền tại [GitHub Applications](https://github.com/settings/applications).
 
 Tự quét khi mở, quay lại, mỗi hai phút khi đang mở và khi hệ điều hành cấp lịch nền. Khi mở app, đồng bộ có thể dùng mạng di động. Trong **Sao lưu**, mặc định chỉ yêu cầu Wi-Fi không tính phí cao theo iOS. Tùy chọn cắm sạc đã lưu được giữ nguyên. Mở **Trạng thái chạy nền** để kiểm tra lịch, điều kiện còn thiếu và lần chạy gần nhất. Khi bấm Tạm dừng, ứng dụng hủy lịch mới. Khối mã hóa đã giao cho URLSession có thể tiếp tục gửi, ứng dụng chỉ đánh dấu đã sao lưu sau khi tải lại và xác minh. iOS quyết định lịch chạy. Tác vụ đang truyền có thể hoàn tất khi đổi mạng. Đang thử nghiệm với ngưỡng 1 GiB. Tạm dừng ngăn lần ghi sau, yêu cầu đã gửi có thể vẫn hoàn tất. Mỗi phần được tải lại để kiểm chứng, có thể phát sinh nhiều lưu lượng và commit. Chưa có màn hình khôi phục toàn bộ thư viện. Xem [định dạng](KCV_FORMAT.md) và giữ bản gốc.
+
+## Tìm kiếm và album thông minh · BRD v2.1
+
+Mở kính lúp trong **Thư viện**, biểu tượng album thông minh trong **Album** hoặc **Cài đặt → AI trên máy và nhãn ảnh**. Mở phần AI để bật gán nhãn cho kho đang dùng. Mặc định tắt. Trên iOS, Vision là thành phần của hệ điều hành. Không tải thêm mô hình và không gọi dịch vụ phân tích từ xa. Khi pin yếu, bật tiết kiệm pin hoặc máy quá nóng, app hoãn phân tích. Sau tối đa 3 giây chờ suy luận trước khi tải lên, app có thể sao lưu và để trạng thái AI_PENDING. Ảnh iPhone cũ được quét từng đợt. Có thể quét lại ảnh thu nhỏ bằng tay, kể cả ảnh Takeout đã có trong cache.
+
+- Tìm bằng nhãn, tên tệp, loại và thời gian. Ví dụ `#bien 2025`, `coffee -video`, `chó | mèo`. Kết quả mới nhất đứng trước. Chọn **Lưu album** nếu muốn giữ quy tắc. Quy tắc này sẽ được đồng bộ mã hóa cùng kho.
+- Chạm biểu tượng thẻ trong chi tiết hoặc nhấn giữ một kết quả để thêm, sửa, từ chối hoặc xác nhận nhãn. Mốc 0,75 cho tự gán và 0,45 cho gợi ý là ngưỡng thử nghiệm. Điểm mô hình không phải xác suất đúng đã được hiệu chuẩn.
+- Thay đổi nhãn ghi vào chỉ mục mã hóa cục bộ trước. Bật sao lưu để đồng bộ với kho riêng. Nhãn tạo khi chưa chọn kho dùng khóa cục bộ riêng và không tự di chuyển sang kho khác. Sau khi khôi phục khóa, mở **Thư viện → GitHub** để tải lại danh mục, ảnh thu nhỏ và nhãn. Làm mới màn hình tìm kiếm khi tải xong.
+- Desktop và web sử dụng **Tìm trong Vault và quản lý nhãn** trong biểu mẫu có sẵn. Cần nhập đúng kho, token và khóa. Chỉ mục giải mã tồn tại trong phiên. Phiên bản này chưa tích hợp phân loại tự động ngoài iOS, chưa triển khai album Người, embedding, tìm kiếm ngữ nghĩa, OCR hoặc phân tích nhiều khung hình. Không có dữ liệu khuôn mặt riêng được đồng bộ.
+- Không dùng nhãn AI làm bằng chứng để xóa ảnh. Chưa nghiệm thu độ chính xác, tốc độ trên 10.000 ảnh hay toàn bộ ma trận thiết bị của BRD.
 
 ## Google Photos qua Takeout trên iPhone
 

@@ -84,3 +84,17 @@ class Kcv {
     );
   }
 }
+
+/// Only this library can produce an upload body. Keep plaintext and arbitrary
+/// commit messages out of the GitHub client, including the background path.
+final class SealedUpload {
+  final String body;
+  SealedUpload._(this.body);
+  static Future<SealedUpload> create(Kcv codec, Uint8List plain) async =>
+      SealedUpload._(
+        jsonEncode({
+          'message': 'Add KCV object',
+          'content': base64Encode(await codec.seal(plain)),
+        }),
+      );
+}

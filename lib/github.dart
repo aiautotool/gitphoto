@@ -24,9 +24,19 @@ class GitHub {
   }
   Future<Uint8List> request(
     String path, {
-    String? body,
+    SealedUpload? sealed,
     Map<String, String>? query,
   }) async {
+    final body = sealed?.body;
+    if (body != null) {
+      if (query != null ||
+          !RegExp(
+            r'^/contents/(?:\.kcv/root|(?:objects|\.kcv/(?:catalog|previews|records))/[a-f0-9]{2}/[a-f0-9]{32})\.kcv$',
+          ).hasMatch(path)) {
+        throw const FormatException();
+      }
+      await check(true);
+    }
     final r = http.Request(
       body == null ? 'GET' : 'PUT',
       Uri.https('api.github.com', '/repos/$repo$path', query),
@@ -111,15 +121,8 @@ class GitHub {
     return '/contents/objects/${id.substring(0, 2)}/$id.kcv';
   }
 
-  Future<void> upload(String id, Uint8List blob) async {
-    await check(true);
-    await request(
-      path(id),
-      body: jsonEncode({
-        'message': 'Add KCV object',
-        'content': base64Encode(blob),
-      }),
-    );
+  Future<void> upload(String id, SealedUpload sealed) async {
+    await request(path(id), sealed: sealed);
   }
 
   Future<Uint8List> download(String id) async {

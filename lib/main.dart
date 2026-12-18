@@ -1,3 +1,5 @@
+import 'portable_search.dart';
+import 'dart:typed_data';
 import 'gallery_stub.dart' if (dart.library.io) 'gallery.dart';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
@@ -111,7 +113,8 @@ class _VaultState extends State<Vault> {
       var timing = '';
       if (action != 'get') {
         final timer = Stopwatch()..start();
-        final blob = await codec.seal(data!);
+        final encoded = upload ? await SealedUpload.create(codec, data!) : null;
+        final blob = upload ? Uint8List(0) : await codec.seal(data!);
         timer.stop();
         timing = 'Mã hóa ${timer.elapsedMilliseconds} ms · ';
         if (upload) {
@@ -120,10 +123,10 @@ class _VaultState extends State<Vault> {
             id.text = object;
             status = 'Đang ghi và đọc lại từ GitHub…';
           });
-          await api!.upload(object, blob);
+          await api!.upload(object, encoded!);
         } else {
           final plain = await codec.open(blob);
-          if (sha256.convert(plain) != sha256.convert(data)) {
+          if (sha256.convert(plain) != sha256.convert(data!)) {
             throw FormatException();
           }
           status =
@@ -274,6 +277,26 @@ class _VaultState extends State<Vault> {
               ),
               field(repo, 'owner/repo'),
               field(token, 'Token · chỉ giữ trong phiên', hide: true),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.search),
+                label: const Text('Tìm trong Vault và quản lý nhãn'),
+                onPressed:
+                    busy ||
+                        repo.text.isEmpty ||
+                        token.text.isEmpty ||
+                        secret.text.isEmpty
+                    ? null
+                    : () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => PortableSearch(
+                            repo: repo.text.trim(),
+                            token: token.text.trim(),
+                            secret: secret.text.trim(),
+                          ),
+                        ),
+                      ),
+              ),
               field(id, 'Mã đối tượng để đọc lại'),
               const Text(
                 'Mỗi lần tải lên tạo một commit và mã mới. Lưu mã cùng khóa ở nơi an toàn. Mất khóa sẽ mất khả năng giải mã.',

@@ -1,3 +1,4 @@
+import 'smart_jobs.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -130,6 +131,11 @@ Future<void> importGoogle({
               'ZIP $group / ${pending.length} · Mục ${++index} / $total · $added mới · $duplicate trùng',
             );
             final file = File(item.path);
+            Uint8List? previewBytes;
+            final analysis = await beforeUpload(
+              secret,
+              () async => previewBytes = await filePreview(file, item.type),
+            );
             final resource = await vault.resource(file, item.name);
             final sig = signature(resource);
             var id = known[sig];
@@ -151,6 +157,13 @@ Future<void> importGoogle({
               }
               duplicate++;
             }
+            if (analysis != null && known[sig] == id) {
+              final data = await cache.metadata(id);
+              if (data?['type'] != 'live') {
+                await indexBackup(vault, id, analysis);
+                await flushSmart(vault);
+              }
+            }
             final preview = previewPath(id);
             final short = preview.substring(10);
             if (!previews.contains(short)) {
@@ -159,7 +172,7 @@ Future<void> importGoogle({
                 await prefs.setInt(cursor, index);
                 return;
               }
-              final thumb = await filePreview(file, item.type);
+              final thumb = previewBytes ?? await filePreview(file, item.type);
               if (thumb != null && thumb.isNotEmpty) {
                 await vault.put(
                   fingerprint(secret, 'preview/$id'),

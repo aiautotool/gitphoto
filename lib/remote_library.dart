@@ -1,3 +1,5 @@
+import 'smart_screen.dart';
+import 'smart_store.dart';
 import 'gallery.dart' show Thumb, Viewer;
 import 'package:flutter/services.dart';
 import 'preview_cache.dart';
@@ -242,6 +244,11 @@ class _RemoteLibraryState extends State<RemoteLibrary> {
           throw GitFailure('Kho đã thay đổi.');
         }
         final tree = await v.git.tree();
+        try {
+          await (await SmartStore.open(key)).pull(v, tree);
+        } catch (_) {
+          /* Search can retry without blocking original recovery. */
+        }
         final ids = catalogIds(tree);
         final valid = ids.toSet();
         await cache.saveIndex([
@@ -550,6 +557,14 @@ class _RemoteViewerState extends State<RemoteViewer> {
         appBar: AppBar(
           backgroundColor: Colors.black,
           foregroundColor: Colors.white,
+          actions: [
+            IconButton(
+              tooltip: 'Nhãn ảnh',
+              icon: const Icon(Icons.sell_outlined),
+              onPressed: () =>
+                  showTags(context, item: widget.item, thumb: widget.thumb),
+            ),
+          ],
           title: Text(
             widget.item.data['source'] == 'google'
                 ? 'Google Photos · ${widget.item.stamp}'

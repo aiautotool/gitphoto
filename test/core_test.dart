@@ -55,7 +55,16 @@ void main() {
       }),
     );
     await api.check(true);
-    await expectLater(api.upload(id, fixture), throwsA(isA<GitFailure>()));
+    await expectLater(
+      api.upload(
+        id,
+        await SealedUpload.create(
+          codec,
+          Uint8List.fromList(utf8.encode('hello')),
+        ),
+      ),
+      throwsA(isA<GitFailure>()),
+    );
     expect(calls, 2);
   });
   test('create only then raw read', () async {
@@ -73,14 +82,23 @@ void main() {
         if (r.method == 'PUT') {
           final body = jsonDecode(r.body);
           expect(body['sha'], isNull);
-          expect(base64Decode(body['content']), fixture);
+          expect(
+            utf8.decode(await codec.open(base64Decode(body['content']))),
+            'hello',
+          );
           return http.Response('{}', 201);
         }
         expect(r.headers['Accept'], contains('raw'));
         return http.Response.bytes(fixture, 200);
       }),
     );
-    await api.upload(id, fixture);
+    await api.upload(
+      id,
+      await SealedUpload.create(
+        codec,
+        Uint8List.fromList(utf8.encode('hello')),
+      ),
+    );
     expect(await api.download(id), fixture);
   });
 
@@ -94,7 +112,16 @@ void main() {
           return http.Response('', status);
         }),
       );
-      await expectLater(api.upload(id, fixture), throwsA(isA<GitFailure>()));
+      await expectLater(
+        api.upload(
+          id,
+          await SealedUpload.create(
+            codec,
+            Uint8List.fromList(utf8.encode('hello')),
+          ),
+        ),
+        throwsA(isA<GitFailure>()),
+      );
     });
   }
   test('reject empty, oversized and trailing bytes', () async {

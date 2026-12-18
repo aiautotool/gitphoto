@@ -1,6 +1,7 @@
 import Flutter
 import UIKit
 import Network
+import Vision
 import BackgroundTasks
 import LocalAuthentication
 import UniformTypeIdentifiers
@@ -86,8 +87,43 @@ import workmanager_apple
     }
   }
 
+  private static func classify(_ input: Data) throws -> [String: Double] {
+              let request = VNClassifyImageRequest()
+              request.preferBackgroundProcessing = true
+              try VNImageRequestHandler(data:input,options:[:]).perform([request])
+              let observations = request.results as? [VNClassificationObservation] ?? []
+              var scores = [String:Double]()
+              for obs in observations where obs.confidence >= 0.45 {
+                scores[obs.identifier] = Double(obs.confidence)
+              }
+    return scores
+  }
+
+  private static let visionQueue = DispatchQueue(label: "kcv.vision", qos: .utility)
   private static func installConditions(_ registry: FlutterPluginRegistry) {
     guard let registrar = registry.registrar(forPlugin: "KCVConditions") else { return }
+    FlutterMethodChannel(name: "kcv/vision", binaryMessenger: registrar.messenger())
+      .setMethodCallHandler { call, reply in
+        let info = ProcessInfo.processInfo
+        let battery = UIDevice.current
+        let old = battery.isBatteryMonitoringEnabled
+        battery.isBatteryMonitoringEnabled = true
+        let low = battery.batteryState == .unplugged && battery.batteryLevel >= 0 && battery.batteryLevel < 0.15
+        battery.isBatteryMonitoringEnabled = old
+        let paused = low || info.isLowPowerModeEnabled || info.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+        if call.method == "status" {
+          reply(["paused":paused, "revision":VNClassifyImageRequest.defaultRevision]); return
+        }
+        guard !paused, call.method == "classify", let input = call.arguments as? FlutterStandardTypedData else { reply(nil); return }
+        visionQueue.async {
+          autoreleasepool {
+            do {
+              let scores = try classify(input.data)
+              DispatchQueue.main.async { reply(scores) }
+            } catch { DispatchQueue.main.async { reply(nil) } }
+          }
+        }
+      }
     FlutterMethodChannel(name: "kcv/upload", binaryMessenger: registrar.messenger())
       .setMethodCallHandler(VaultUploads.shared.handle)
     FlutterMethodChannel(name: "kcv/conditions", binaryMessenger: registrar.messenger())
@@ -166,6 +202,20 @@ import workmanager_apple
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     AppDelegate.installConditions(engineBridge.pluginRegistry)
+    // Optional on-device smoke test uses only the bundled icon, never Photos.
+    if ProcessInfo.processInfo.environment["KCV_VISION_SMOKE"] == "1" {
+      AppDelegate.visionQueue.async {
+        guard let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
+        let destination = folder.appendingPathComponent("kcv-vision-smoke.txt")
+        do {
+          let icon = Bundle.main.bundleURL.appendingPathComponent("KCTVault60x60@2x.png")
+          _ = try AppDelegate.classify(Data(contentsOf: icon))
+          try "Vision OK, revision \(VNClassifyImageRequest.defaultRevision)".write(to: destination, atomically: true, encoding: .utf8)
+        } catch {
+          try? "Vision check failed".write(to: destination, atomically: true, encoding: .utf8)
+        }
+      }
+    }
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KCVPhotoSafety") else { return }
     FlutterMethodChannel(name: "kcv/takeout", binaryMessenger: registrar.messenger())
       .setMethodCallHandler(takeout.handle)

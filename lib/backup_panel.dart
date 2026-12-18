@@ -1,3 +1,4 @@
+import 'smart_jobs.dart';
 import 'takeout.dart';
 import 'takeout_screen.dart';
 import 'key_screen.dart';
@@ -506,6 +507,11 @@ class _BackupPanelState extends State<BackupPanel> with WidgetsBindingObserver {
                   ),
                 if (warning.isNotEmpty) Text(warning),
                 if (enabled) ...[
+                  ValueListenableBuilder<String>(
+                    valueListenable: aiProgress,
+                    builder: (_, text, child) =>
+                        text.isEmpty ? const SizedBox.shrink() : Text(text),
+                  ),
                   const SizedBox(height: 10),
                   const Text(
                     'Ảnh và video · AES-256-GCM\nTự động khi mở ứng dụng và khi iOS cho chạy nền. Tạm dừng ở 1 GiB.',

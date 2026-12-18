@@ -40,3 +40,11 @@ Danh mục lấy từ các blob thường trong cây Git của HEAD theo mẫu .
 ## KCVK v1 (.kcvkey)
 
 89 bytes in order. Header (ASCII KCVK, byte 0x01, 16 random salt bytes), 12 random nonce bytes, 40 ciphertext bytes, 16 authentication tag bytes. Derive 32 bytes with PBKDF2-HMAC-SHA256, 600000 iterations, password encoded as UTF-8 without normalization, using the header salt. AES-256-GCM authenticates the complete 21-byte header as AAD. Plaintext contains a positive GitHub repository ID (signed int64 big-endian) followed by the raw 32-byte vault key. Validate the tag, repository ID and encrypted vault root before accepting the key. No GitHub credentials are stored in this file.
+
+## Bản ghi nhãn và album v1
+
+Mỗi thay đổi tạo một đối tượng bất biến tại `.kcv/records/xx/<id>.kcv`. ID ngẫu nhiên 128 bit, xx là hai ký tự hex đầu. ID dùng cho HKDF và AAD là `fingerprint(key, "metadata/v1/<id>")` thay vì ID thô trên đường dẫn. Tách miền này khỏi ảnh gốc và thumbnail. Giữ nguyên thuật toán AES-256-GCM của KCV Binary V1. JSON UTF-8 được đệm khoảng trắng đến bội số 1.024 byte trước khi mã hóa. Kích thước xấp xỉ, loại đối tượng, số lượng tệp, thời điểm và tác giả commit vẫn có thể quan sát được trên GitHub.
+
+Bản ghi chứa v, at (microsecond), asset (mã manifest hoặc mã quy tắc) và kind. Dạng ai chứa model, state, scores chỉ theo taxonomy. Dạng edit chứa tag và yes, giá trị false ghi lại việc từ chối. Dạng rule chứa title, filter, deleted và tùy chọn hidden, exclude. Chỉ lưu bộ lọc khi người dùng chọn lưu quy tắc. Không có trường ảnh cắt khuôn mặt, embedding, lịch sử tìm kiếm hay tên nhóm người. Đọc lại theo at rồi mã bản ghi để phá hòa. Chỉnh sửa thủ công ưu tiên hơn phân loại, hai chỉnh sửa cùng nhãn phụ thuộc đồng hồ thiết bị. Xóa quy tắc không xóa các commit trước đó.
+
+Tầng GitHub chỉ nhận SealedUpload do thư viện KCV tạo, dùng tên commit cố định và danh sách đường dẫn được phép. Trước mỗi PUT kiểm tra lại kho private, quyền ghi và định danh. Người có quyền quản trị vẫn có thể thay đổi trạng thái kho sau khi kiểm tra. Không dùng kho mã nguồn công khai làm kho ảnh.
