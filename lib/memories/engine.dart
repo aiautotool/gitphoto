@@ -97,8 +97,9 @@ class MemoryRules {
     if (!enabled ||
         hidden.contains('a:${f.id}') ||
         f.people.any((p) => hidden.contains('p:$p')) ||
-        (f.place != null && hidden.contains('l:${f.place}')))
+        (f.place != null && hidden.contains('l:${f.place}'))) {
       return false;
+    }
     final day = dateKey(f.date);
     return !ranges.any(
       (r) => day.compareTo(r.first) >= 0 && day.compareTo(r.last) <= 0,
@@ -148,12 +149,14 @@ List<Story> compose(
         f,
       );
     }
-    if (!d.isBefore(DateTime(now.year, now.month, now.day - 6)))
+    if (!d.isBefore(DateTime(now.year, now.month, now.day - 6))) {
       put('week:${dateKey(today)}', 'Bảy ngày qua', f);
+    }
     put('month:$month', 'Tháng ${d.month} · ${d.year}', f);
     put('year:${d.year}', 'Năm ${d.year}', f);
-    if (d.year <= now.year - 2 && f.favorite)
+    if (d.year <= now.year - 2 && f.favorite) {
       put('past:${d.year}', 'Yêu thích năm ${d.year}', f);
+    }
     for (final person in f.people) {
       if (names.containsKey(person)) {
         put('person:$person', names[person]!, f);
@@ -177,16 +180,44 @@ List<Story> compose(
     put(event, stamp(d), f);
     last = f;
   }
+  final visited = <String, List<FrameInfo>>{};
+  for (final photo in photos) {
+    if (photo.place != null) (visited[photo.place!] ??= []).add(photo);
+  }
+  if (visited.length > 1) {
+    final base = visited.values.reduce((a, b) => a.length > b.length ? a : b);
+    final home = base.first.place!.split(',').map(double.parse).toList();
+    for (final group in visited.values) {
+      final point = group.first.place!.split(',').map(double.parse).toList();
+      if (max((point[0] - home[0]).abs(), (point[1] - home[1]).abs()) < 0.6) {
+        continue;
+      }
+      DateTime? first, prev;
+      for (final f in group) {
+        if (prev == null || f.date.difference(prev).inHours > 48) {
+          first = f.date;
+        }
+        put(
+          'trip:${f.place}:${dateKey(first!)}',
+          'Chuyến đi · ${stamp(first)}',
+          f,
+        );
+        prev = f.date;
+      }
+    }
+  }
   final stories = <Story>[];
   final used = <String>{};
   for (final e in groups.entries) {
     final kind = e.key.split(':').first;
     if (e.value.length < 3 ||
         rules.hidden.contains('t:$kind') ||
-        rules.hidden.contains('s:${e.key}'))
+        rules.hidden.contains('s:${e.key}')) {
       continue;
-    if (kind == 'growth' && e.value.first.date.year == e.value.last.date.year)
+    }
+    if (kind == 'growth' && e.value.first.date.year == e.value.last.date.year) {
       continue;
+    }
     final sorted = e.value
       ..sort((a, b) {
         final diff = b.score.compareTo(a.score);
@@ -201,7 +232,7 @@ List<Story> compose(
     if (picks.length < 3) continue;
     picks.sort((a, b) => a.date.compareTo(b.date));
     final ids = picks.map((p) => p.id).toList();
-    final signature = ids.join('/');
+    final signature = '$kind/${ids.join("/")}';
     if (!used.add(signature)) continue;
     final tags = <String, int>{};
     for (final f in picks) {

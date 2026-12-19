@@ -102,6 +102,14 @@ class PeopleIndex {
     rejected.addAll(List<String>.from(m['rejected']));
   }
 
+  Future<Set<String>> confirmedGroups(String asset) async {
+    final record = await _read('asset/$asset');
+    return {
+      for (final face in record?['faces'] ?? [])
+        if (links[face['id']] case final String group) group,
+    };
+  }
+
   Future<bool> loadAsset(String asset, {String? previous}) async {
     var m = await _read('asset/$asset');
     if (m == null && previous != null && previous != asset) {

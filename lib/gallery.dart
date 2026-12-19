@@ -1,3 +1,4 @@
+import 'memories/screen.dart';
 export 'vault_lock.dart' show protectApp;
 import 'vault_design.dart';
 import 'vault_settings.dart';
@@ -277,6 +278,7 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
                   ],
                 ),
               ),
+            MemoryShelf(backup: showBackup, visible: tab == 0),
             Expanded(
               child: IndexedStack(
                 index: tab,

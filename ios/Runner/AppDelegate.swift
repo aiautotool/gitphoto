@@ -1,3 +1,4 @@
+import UserNotifications
 import Flutter
 import UIKit
 import Network
@@ -12,6 +13,55 @@ import workmanager_apple
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private var memoryChannel: FlutterMethodChannel?
+  private var tappedMemory: String?
+  private let reminderID = "kcv.memory.daily"
+  override func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+    if response.notification.request.identifier == reminderID {
+      tappedMemory = response.notification.request.content.userInfo["token"] as? String
+      memoryChannel?.invokeMethod("tap", arguments: nil)
+      completionHandler()
+    } else {
+      super.userNotificationCenter(center, didReceive: response, withCompletionHandler: completionHandler)
+    }
+  }
+  private func installMemories(_ registrar: FlutterPluginRegistrar) {
+    let center = UNUserNotificationCenter.current()
+    center.delegate = self
+    let channel = FlutterMethodChannel(name:"kcv/memories",binaryMessenger:registrar.messenger())
+    memoryChannel = channel
+    channel.setMethodCallHandler { [weak self] call, reply in
+      guard let self else { reply(nil); return }
+      switch call.method {
+      case "tap":
+        reply(self.tappedMemory)
+        self.tappedMemory = nil
+      case "permission":
+        center.requestAuthorization(options:[.alert, .sound]) { allowed, _ in
+          DispatchQueue.main.async { reply(allowed) }
+        }
+      case "cancel":
+        center.removePendingNotificationRequests(withIdentifiers:[self.reminderID])
+        center.removeDeliveredNotifications(withIdentifiers:[self.reminderID])
+        reply(true)
+      case "schedule":
+        guard let data = call.arguments as? [String:Any], let token = data["token"] as? String,
+              let hour = data["hour"] as? Int, (9..<20).contains(hour),
+              let year = data["year"] as? Int, let month = data["month"] as? Int, let day = data["day"] as? Int else {reply(false); return}
+        let content = UNMutableNotificationContent()
+        content.title = "KCT Vault"
+        content.body = "Bạn có một kỷ niệm để xem lại."
+        content.userInfo = ["token":token]
+        let parts = DateComponents(year:year,month:month,day:day,hour:hour,minute:0)
+        let trigger = UNCalendarNotificationTrigger(dateMatching:parts,repeats:false)
+        guard trigger.nextTriggerDate() != nil else { reply(false); return }
+        center.add(UNNotificationRequest(identifier:self.reminderID,content:content,trigger:trigger)) { error in
+          DispatchQueue.main.async {reply(error == nil)}
+        }
+      default: reply(FlutterMethodNotImplemented)
+      }
+    }
+  }
   private let takeout = TakeoutDocuments()
   private let keyFiles = KeyDocuments()
   override func application(
@@ -278,6 +328,7 @@ import workmanager_apple
       }
     }
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KCVPhotoSafety") else { return }
+    installMemories(registrar)
     FlutterMethodChannel(name: "kcv/takeout", binaryMessenger: registrar.messenger())
       .setMethodCallHandler(takeout.handle)
     FlutterMethodChannel(name: "kcv/keys", binaryMessenger: registrar.messenger())
