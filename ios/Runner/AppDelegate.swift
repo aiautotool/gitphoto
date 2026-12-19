@@ -13,6 +13,7 @@ import workmanager_apple
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private let movie = MemoryMovie()
   private var memoryChannel: FlutterMethodChannel?
   private var tappedMemory: String?
   private let reminderID = "kcv.memory.daily"
@@ -33,6 +34,8 @@ import workmanager_apple
     channel.setMethodCallHandler { [weak self] call, reply in
       guard let self else { reply(nil); return }
       switch call.method {
+      case "render": self.movie.render(call, reply:reply, picker:self.keyFiles)
+      case "abort": self.movie.cancel();reply(true)
       case "tap":
         reply(self.tappedMemory)
         self.tappedMemory = nil
@@ -70,7 +73,7 @@ import workmanager_apple
   ) -> Bool {
     let fm = FileManager.default
     if let leftovers = try? fm.contentsOfDirectory(at: fm.temporaryDirectory, includingPropertiesForKeys: nil) {
-      for file in leftovers where file.lastPathComponent.hasPrefix("kcv-takeout-") || file.lastPathComponent.hasPrefix("kcv-google-") {
+      for file in leftovers where file.lastPathComponent.hasPrefix("kcv-movie-") || file.lastPathComponent.hasPrefix("kcv-takeout-") || file.lastPathComponent.hasPrefix("kcv-google-") {
         try? fm.removeItem(at: file)
       }
     }
@@ -377,6 +380,19 @@ import workmanager_apple
 private final class KeyDocuments: NSObject, UIDocumentPickerDelegate {
   private var pending: FlutterResult?
   private var folder: URL?
+  func exportMovie(_ url:URL, reply:@escaping FlutterResult) {
+    guard pending == nil, authentication == nil,
+      let scene = UIApplication.shared.connectedScenes.compactMap({$0 as? UIWindowScene}).first(where:{$0.activationState == .foregroundActive}),
+      var host = scene.windows.first(where:{$0.isKeyWindow})?.rootViewController else {
+        try? FileManager.default.removeItem(at:url.deletingLastPathComponent());reply(false);return
+    }
+    while let child = host.presentedViewController {host = child}
+    let picker = UIDocumentPickerViewController(forExporting:[url],asCopy:true)
+    folder = url.deletingLastPathComponent()
+    pending = reply
+    picker.delegate = self
+    host.present(picker,animated:true)
+  }
   private var authentication: LAContext?
 
   func handle(_ call: FlutterMethodCall, reply: @escaping FlutterResult) {
@@ -606,5 +622,100 @@ private final class VaultUploads: NSObject, URLSessionTaskDelegate {
     let callback = finishEvents
     finishEvents = nil
     callback?()
+  }
+}
+
+// One export at a time. Media never leaves this process until the Files picker.
+private final class MemoryMovie {
+  private let queue = DispatchQueue(label: "kcv.movie", qos: .userInitiated)
+  private let lock = NSLock()
+  private var aborted = false
+  private var busy = false
+  func cancel() { lock.lock(); aborted = true; lock.unlock() }
+  private func check() throws {
+    lock.lock(); defer {lock.unlock()}
+    if aborted { throw CocoaError(.userCancelled) }
+  }
+  func render(_ call: FlutterMethodCall, reply: @escaping FlutterResult, picker: KeyDocuments) {
+    guard !busy, let args = call.arguments as? [String:Any],
+      let images = args["images"] as? [FlutterStandardTypedData], (1...30).contains(images.count),
+      let seconds = args["seconds"] as? Int, (2...5).contains(seconds) else { reply(false); return }
+    let portrait = args["wide"] as? Bool != true
+    let width = portrait ? 720 : 1280, height = portrait ? 1280 : 720
+    busy = true
+    lock.lock(); aborted = false; lock.unlock()
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("kcv-movie-" + UUID().uuidString)
+    let url = folder.appendingPathComponent("KCT-Vault.mp4")
+    queue.async {
+      defer {DispatchQueue.main.async { self.busy = false }}
+      do {
+        let fm = FileManager.default
+        let disk = try fm.attributesOfFileSystem(forPath: fm.temporaryDirectory.path)
+        guard let remaining = disk[.systemFreeSize] as? NSNumber, remaining.int64Value > Int64(images.count * seconds * 650000 + 16000000) else { throw CocoaError(.fileWriteOutOfSpace) }
+        try fm.createDirectory(at:folder,withIntermediateDirectories:true,attributes:[.protectionKey:FileProtectionType.complete])
+        let writer = try AVAssetWriter(outputURL:url,fileType:.mp4)
+        let input = AVAssetWriterInput(mediaType:.video,outputSettings:[
+          AVVideoCodecKey:AVVideoCodecType.h264, AVVideoWidthKey:width, AVVideoHeightKey:height,
+          AVVideoCompressionPropertiesKey:[AVVideoAverageBitRateKey:3000000]])
+        let adapter = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput:input,sourcePixelBufferAttributes:[
+          kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA,
+          kCVPixelBufferWidthKey as String:width,kCVPixelBufferHeightKey as String:height])
+        guard writer.canAdd(input) else {throw CocoaError(.fileWriteUnknown)}
+        writer.add(input)
+        guard writer.startWriting() else {throw CocoaError(.fileWriteUnknown)}
+        writer.startSession(atSourceTime:.zero)
+        defer {if writer.status == .writing {writer.cancelWriting()}}
+        let fps = 24
+        var previous: UIImage?
+        for (index,raw) in images.enumerated() {
+          guard let image = UIImage(data:raw.data), let pool = adapter.pixelBufferPool else {throw CocoaError(.fileReadCorruptFile)}
+          for tick in 0..<(seconds*fps) {
+            try self.check()
+            let deadline = Date().addingTimeInterval(15)
+            while !input.isReadyForMoreMediaData {
+              try self.check()
+              guard writer.status == .writing && Date()<deadline else {throw CocoaError(.fileWriteUnknown)}
+              Thread.sleep(forTimeInterval:0.008)
+            }
+            try autoreleasepool {
+              var buffer: CVPixelBuffer?
+              guard CVPixelBufferPoolCreatePixelBuffer(nil,pool,&buffer)==kCVReturnSuccess,let frame = buffer else {throw CocoaError(.fileWriteUnknown)}
+              CVPixelBufferLockBaseAddress(frame,[])
+              do {
+                defer {CVPixelBufferUnlockBaseAddress(frame,[])}
+                guard let ctx = CGContext(data:CVPixelBufferGetBaseAddress(frame),width:width,height:height,bitsPerComponent:8,bytesPerRow:CVPixelBufferGetBytesPerRow(frame),space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue) else {throw CocoaError(.fileWriteUnknown)}
+                let w = CGFloat(width), h = CGFloat(height)
+                ctx.setFillColor(UIColor.black.cgColor);ctx.fill(CGRect(x:0,y:0,width:w,height:h))
+                ctx.translateBy(x:0,y:h);ctx.scaleBy(x:1,y:-1)
+                UIGraphicsPushContext(ctx);defer {UIGraphicsPopContext()}
+                func draw(_ photo:UIImage,_ alpha:CGFloat) {
+                  let scale = min(w/photo.size.width,h/photo.size.height)
+                  let x = photo.size.width*scale, y = photo.size.height*scale
+                  photo.draw(in:CGRect(x:(w-x)/2,y:(h-y)/2,width:x,height:y),blendMode:.normal,alpha:alpha)
+                }
+                let alpha = previous == nil ? 1 : min(1,CGFloat(tick)/10)
+                if alpha<1,let old = previous {draw(old,1-alpha)}
+                draw(image,alpha)
+              }
+              let time = CMTime(value:Int64(index*seconds*fps+tick),timescale:Int32(fps))
+              guard adapter.append(frame,withPresentationTime:time) else {throw CocoaError(.fileWriteUnknown)}
+            }
+          }
+          previous = image
+        }
+        input.markAsFinished()
+        let done = DispatchSemaphore(value:0)
+        writer.finishWriting {done.signal()}
+        guard done.wait(timeout:.now()+60) == .success,writer.status == .completed else {throw CocoaError(.fileWriteUnknown)}
+        try self.check()
+        DispatchQueue.main.async {
+          guard UIApplication.shared.applicationState == .active, (try? self.check()) != nil else {try? fm.removeItem(at:folder);reply(false);return}
+          picker.exportMovie(url,reply:reply)
+        }
+      } catch {
+        try? FileManager.default.removeItem(at:folder)
+        DispatchQueue.main.async {reply(FlutterError(code:"movie",message:nil,details:nil))}
+      }
+    }
   }
 }

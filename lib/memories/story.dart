@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -38,6 +39,7 @@ class _StoryViewState extends State<StoryView>
   void dispose() {
     epoch++;
     WidgetsBinding.instance.removeObserver(this);
+    cancelExport();
     clock.dispose();
     super.dispose();
   }
@@ -46,6 +48,7 @@ class _StoryViewState extends State<StoryView>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
       background = true;
+      if (state == AppLifecycleState.paused) cancelExport();
       clock.stop();
     }
     if (state == AppLifecycleState.paused &&
@@ -107,6 +110,66 @@ class _StoryViewState extends State<StoryView>
     load();
   }
 
+  bool rendering = false;
+  Future<void> export(Story story) async {
+    final wide = await showDialog<bool>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: const Text('Xuất video MP4'),
+        children: [
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 22, vertical: 8),
+            child: Text(
+              'Video từ ảnh xem trước, không âm thanh. Tệp xuất ra ngoài Vault không được mã hóa.',
+            ),
+          ),
+          for (final choice in [false, true])
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(c, choice),
+              child: Text(choice ? 'Ngang · 1280 × 720' : 'Dọc · 720 × 1280'),
+            ),
+        ],
+      ),
+    );
+    if (wide == null || !mounted || background) return;
+    setState(() => rendering = true);
+    String message = 'Đã hủy xuất video.';
+    try {
+      final images = <Uint8List>[];
+      for (final id in story.ids) {
+        if (!mounted || !rendering || background) return;
+        final data = await m.image(id, large: true);
+        if (data == null) throw const FormatException();
+        images.add(data);
+      }
+      if (!mounted || !rendering || background) return;
+      final saved = await memoryChannel.invokeMethod<bool>('render', {
+        'images': images,
+        'seconds': m.seconds,
+        'wide': wide,
+      });
+      if (saved == true) message = 'Đã xuất MP4.';
+    } catch (_) {
+      message = 'Không thể xuất video. Kiểm tra ảnh và dung lượng trống.';
+    } finally {
+      if (mounted) {
+        if (rendering) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(message)));
+        }
+        setState(() => rendering = false);
+      }
+    }
+  }
+
+  void cancelExport() {
+    if (rendering) {
+      rendering = false;
+      unawaited(memoryChannel.invokeMethod('abort'));
+    }
+  }
+
   Future<void> action(String command) async {
     final s = story;
     if (s == null) return;
@@ -117,6 +180,9 @@ class _StoryViewState extends State<StoryView>
       switch (command) {
         case 'original':
           await widget.open(id);
+          return;
+        case 'movie':
+          await export(s);
           return;
         case 'like':
           final add = m.likes.add(current);
@@ -162,6 +228,26 @@ class _StoryViewState extends State<StoryView>
   @override
   Widget build(BuildContext context) {
     final s = story;
+    if (rendering) {
+      return Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CircularProgressIndicator(),
+              const Text('Đang tạo video…'),
+              TextButton(
+                onPressed: () {
+                  cancelExport();
+                  setState(() {});
+                },
+                child: const Text('Hủy'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     if (s == null) return Scaffold(appBar: AppBar());
     final id = s.ids[pos];
     return Scaffold(
@@ -229,6 +315,7 @@ class _StoryViewState extends State<StoryView>
                     itemBuilder: (_) => [
                       for (final item in {
                         'edit': 'Chỉnh sửa',
+                        if (Platform.isIOS) 'movie': 'Xuất video',
                         'asset': 'Ẩn ảnh này',
                         if (m.frames[id]?.place != null)
                           'place': 'Ẩn khu vực này',
