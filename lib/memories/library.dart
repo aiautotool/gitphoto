@@ -1,3 +1,4 @@
+import 'discovery.dart';
 import '../intelligence/index.dart';
 import '../learning/engine.dart';
 import 'dart:async';
@@ -78,7 +79,7 @@ class MemoryLibrary extends ChangeNotifier {
   final saved = <String, Map>{};
   LearningEngine learning = LearningEngine();
   Set<String> get likes => learning.likes;
-  List<Story> stories = [];
+  List<Story> stories = [], findings = [];
   bool showShelf = true,
       enabled = false,
       adjacent = false,
@@ -86,6 +87,8 @@ class MemoryLibrary extends ChangeNotifier {
       running = false,
       closed = false,
       ready = false;
+  bool? reminderChoice;
+  DateTime? nextReminder;
   int hour = 10, seconds = 3;
   String status = '';
   PreviewCache? cache;
@@ -116,6 +119,12 @@ class MemoryLibrary extends ChangeNotifier {
       enabled = p['enabled'] == true;
       adjacent = p['adjacent'] == true;
       notify = p['notify'] == true;
+      reminderChoice = p['reminderChoice'] as bool?;
+      if (reminderChoice == null &&
+          !notify &&
+          await db.getRecord('reminders') != null) {
+        reminderChoice = false;
+      }
       hour = p['hour'] ?? 10;
       seconds = p['seconds'] ?? 3;
       hidden.addAll(List<String>.from(p['hidden']));
@@ -134,6 +143,7 @@ class MemoryLibrary extends ChangeNotifier {
       'showShelf': showShelf,
       'enabled': enabled,
       'notify': notify,
+      'reminderChoice': reminderChoice,
       'hour': hour,
       'seconds': seconds,
       'adjacent': adjacent,
@@ -169,12 +179,17 @@ class MemoryLibrary extends ChangeNotifier {
       final kind = e.value['kind'];
       if (hidden.contains('s:${e.key}') ||
           hidden.contains('t:$kind') ||
+          (kind == 'film' && hidden.contains('t:year')) ||
+          (kind == 'soon' && hidden.contains('t:day')) ||
           hidden.contains('t:saved')) {
         continue;
       }
       final ids = List<String>.from(e.value['ids'])
           .where((id) => frames[id] != null && policy.allows(frames[id]!))
           .toList();
+      if (discoveries.contains(kind) && ids.length != e.value['ids'].length) {
+        continue;
+      }
       if (ids.isNotEmpty &&
           (!{'person', 'growth'}.contains(kind) ||
               ids.length == e.value['ids'].length &&
@@ -182,6 +197,19 @@ class MemoryLibrary extends ChangeNotifier {
         stories.add(Story(e.key, kind, e.value['title'], ids));
       }
     }
+    stories.addAll(
+      findings.where(
+        (s) =>
+            !saved.containsKey(s.id) &&
+            !hidden.contains('s:${s.id}') &&
+            !hidden.contains('t:${s.kind}') &&
+            !(s.kind == 'film' && hidden.contains('t:year')) &&
+            !(s.kind == 'soon' && hidden.contains('t:day')) &&
+            s.ids.every(
+              (id) => frames[id] != null && policy.allows(frames[id]!),
+            ),
+      ),
+    );
     stories.addAll(automatic.where((s) => !saved.containsKey(s.id)));
   }
 
@@ -226,6 +254,7 @@ class MemoryLibrary extends ChangeNotifier {
       if (stop()) return;
       features.clear();
       edits.clear();
+      findings = [];
       frames.clear();
       assets.clear();
       remote.clear();
@@ -339,6 +368,13 @@ class MemoryLibrary extends ChangeNotifier {
         if (batch.length < 100) break;
       }
       if (stop()) return;
+      final result = await compute(discover, (
+        frames: frames.values.toList(),
+        now: DateTime.now(),
+        rules: rules,
+      ));
+      if (stop()) return;
+      findings = result;
       status = '';
       rebuild();
     } catch (_) {

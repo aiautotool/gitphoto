@@ -1,3 +1,5 @@
+import 'daybook.dart';
+import 'discovery.dart';
 import '../intelligence/assistant.dart';
 import '../sync.dart' show libraryChanged;
 import 'transfer.dart';
@@ -360,6 +362,7 @@ class _MemoryHomeState extends State<MemoryHome> {
           .where(
             (s) => switch (filter) {
               'all' => true,
+              'agent' => discoveries.contains(s.kind),
               'saved' => m.saved.containsKey(s.id),
               'liked' => m.likes.contains(s.id),
               _ => filter == s.kind,
@@ -437,6 +440,7 @@ class _MemoryHomeState extends State<MemoryHome> {
                           m.enabled = true;
                           await m.update();
                           await m.scan();
+                          await scheduleMemory(m);
                         }),
                       ],
                     ),
@@ -452,6 +456,18 @@ class _MemoryHomeState extends State<MemoryHome> {
                         scrollDirection: Axis.horizontal,
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         children: [
+                          TextButton.icon(
+                            onPressed: m.running
+                                ? null
+                                : () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => Daybook(m, widget.backup),
+                                    ),
+                                  ),
+                            icon: const Icon(Icons.calendar_month_outlined),
+                            label: const Text('Chọn ngày'),
+                          ),
                           IconButton(
                             tooltip: 'Dòng thời gian',
                             onPressed: () =>
@@ -462,6 +478,11 @@ class _MemoryHomeState extends State<MemoryHome> {
                           ),
                           for (final item in {
                             'all': 'Tất cả',
+                            if (m.stories.any(
+                              (s) => discoveries.contains(s.kind),
+                            ))
+                              'agent':
+                                  'Khám phá (${m.stories.where((s) => discoveries.contains(s.kind)).length})',
                             if (m.saved.isNotEmpty) 'saved': 'Đã lưu',
                             if (m.likes.isNotEmpty) 'liked': 'Yêu thích',
                             for (final s in m.stories) s.kind: kinds[s.kind]!,
@@ -557,7 +578,10 @@ class MemoryOptions extends StatelessWidget {
                   m.notify = false;
                 }
                 await change();
-                if (v) await m.scan();
+                if (v) {
+                  await m.scan();
+                  await scheduleMemory(m);
+                }
               },
             ),
             SwitchListTile.adaptive(
@@ -584,6 +608,13 @@ class MemoryOptions extends StatelessWidget {
               GroupBox([
                 SwitchListTile.adaptive(
                   title: const Text('Nhắc kỷ niệm'),
+                  subtitle: !m.notify
+                      ? null
+                      : Text(
+                          m.nextReminder == null
+                              ? 'Chưa có lịch nhắc'
+                              : 'Tiếp theo · ${stamp(m.nextReminder!)} · ${m.nextReminder!.hour}h',
+                        ),
                   value: m.notify,
                   onChanged: (v) async {
                     if (v &&
@@ -598,8 +629,34 @@ class MemoryOptions extends StatelessWidget {
                       }
                       return;
                     }
+                    m.reminderChoice = v;
                     m.notify = v;
                     await change();
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.notifications_active_outlined),
+                  title: const Text('Gửi thông báo thử'),
+                  onTap: () async {
+                    final allowed =
+                        await memoryChannel.invokeMethod<bool>('permission') ==
+                        true;
+                    final ok =
+                        allowed &&
+                        await memoryChannel.invokeMethod<bool>('test') == true;
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            ok
+                                ? 'Sẽ gửi sau 5 giây'
+                                : allowed
+                                ? 'Không gửi được thông báo'
+                                : 'Bật thông báo cho KCT Vault trong Cài đặt iOS',
+                          ),
+                        ),
+                      );
+                    }
                   },
                 ),
                 if (m.notify)

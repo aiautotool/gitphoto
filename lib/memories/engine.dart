@@ -5,6 +5,10 @@ import 'dart:typed_data';
 String dateKey(DateTime d) => d.toIso8601String().substring(0, 10);
 String stamp(DateTime d) => '${d.day}/${d.month}/${d.year}';
 const kinds = {
+  'soon': 'Sắp đến ngày',
+  'film': 'Phim ngắn',
+  'return': 'Nơi từng đến',
+  'echo': 'Ngày ấy và bây giờ',
   'day': 'Ngày này năm xưa',
   'event': 'Sự kiện',
   'week': 'Tuần qua',

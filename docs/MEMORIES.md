@@ -60,3 +60,18 @@ Flutter Analyze sạch, 55 kiểm thử qua. Đã cài và mở 0.8.0 build 20 t
 Cá nhân hóa tiếp tục bật mặc định khi dùng Kỷ niệm. Mỗi lượt yêu thích cộng 10 điểm cho loại câu chuyện và 5 điểm cho một nhãn xuất hiện trên hơn nửa số ảnh nếu có. Điểm cộng tối đa lần lượt là 100 và 25. Bỏ yêu thích gỡ tín hiệu đã ghi. Các bộ lọc riêng tư áp dụng trước khi xếp hạng.
 
 Hồ sơ nằm trong bản ghi sở thích mã hóa riêng của kho trên máy và không được đồng bộ lên GitHub. Tắt cá nhân hóa tạm ngừng cộng điểm và học mới. Đặt lại sở thích xóa điểm và liên kết chủ đề, giữ các mục yêu thích. Hiện chỉ Kỷ niệm dùng điểm này.
+
+## Khám phá và lời kể · build 23
+
+Trong Thư viện → Kỷ niệm, chọn **Chọn ngày** để mở Cỗ máy thời gian. Dùng hai mũi tên để chuyển giữa các ngày có ảnh. Chạm ngày để xem lịch. Danh sách xếp theo giờ chụp trên thiết bị và tách nhóm khi hai mục cách nhau ít nhất bốn giờ. Khu vực là ô tọa độ làm tròn, số thứ tự chỉ áp dụng trong ngày. Tên người đến từ các nhóm đã xác nhận.
+
+Chạm nút ghi chú bên cạnh ảnh để thêm hoặc sửa lời kể. Xóa hết nội dung rồi lưu để bỏ lời kể. Bản ghi daybook/v1 mã hóa trong kho Drift cục bộ, gắn với mã ảnh của máy. Lời kể chưa đồng bộ hoặc xuất riêng. Khóa khôi phục của kho GitHub không thể khôi phục lời kể khi mất dữ liệu trên máy.
+
+**Khám phá** xuất hiện khi có kết quả. Ứng dụng chạy phân tích trong isolate sau lượt quét Kỷ niệm. Ảnh bị loại theo chính sách riêng tư, ảnh không có ngày hợp lệ và ảnh trong tương lai không được dùng.
+
+- Sắp đến ngày gom từ ba mục trùng ngày và tháng trong bảy ngày kế tiếp.
+- Nơi từng đến chọn ảnh đại diện từ ít nhất ba năm trong cùng ô vị trí gần đúng.
+- Ngày ấy và bây giờ gợi ý tối đa 24 cặp cách nhau từ 365 ngày, có dấu vân tay hình ảnh gần nhau và cùng ô vị trí hoặc chung nhãn. Đây là gợi ý tương tự về bố cục, có thể bỏ sót hoặc ghép nhầm.
+- Phim ngắn chọn tối đa 30 ảnh theo tháng và năm. Mở câu chuyện rồi chọn menu → Xuất video trên iOS. Bản MP4 xuất ra ngoài kho có thể đọc được bằng trình phát thông thường.
+
+Bốn nhóm này và lời kể được giữ trên máy. Chưa có phim dài có lời thuyết minh, nhạc, chuyển giao di sản, chia sẻ khóa, bản đồ hay tác vụ khám phá liên tục khi ứng dụng đóng.

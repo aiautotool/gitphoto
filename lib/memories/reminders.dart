@@ -26,8 +26,27 @@ Future<void> scheduleMemory(MemoryLibrary m) {
 
 Future<void> _replace(MemoryLibrary m) async {
   if (m.closed) return;
-  await memoryChannel.invokeMethod('cancel');
-  if (!m.enabled || !m.notify || m.closed || m.running) return;
+  if (!m.enabled || m.reminderChoice == false) {
+    await memoryChannel.invokeMethod('cancel');
+    m.nextReminder = null;
+    m.refresh();
+    return;
+  }
+  if (m.running) return;
+  final status = await memoryChannel.invokeMethod<String>('status');
+  if (m.closed || !m.enabled || m.reminderChoice == false) return;
+  final allowed =
+      status == 'allowed' ||
+      (status == 'new' &&
+          await memoryChannel.invokeMethod<bool>('permission') == true);
+  if (m.closed || !m.enabled || m.reminderChoice == false) return;
+  if (m.notify != allowed) {
+    m.notify = allowed;
+    await m.persist();
+    m.refresh();
+  }
+  if (!allowed || m.closed || m.running) return;
+  await memoryChannel.invokeMethod('cancel', false);
   final now = DateTime.now(), first = nextTime(DateTime.now(), m.hour);
   final log = await m.db.getRecord('reminders') ?? {};
   final history = Map<String, int>.from(log['sent'] ?? {});
@@ -93,5 +112,10 @@ Future<void> _replace(MemoryLibrary m) async {
   }
   if (!m.closed) {
     await m.db.save('reminders', {'sent': history, 'plan': future});
+    final ms = await memoryChannel.invokeMethod<int>('next');
+    m.nextReminder = ms == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(ms);
+    m.refresh();
   }
 }

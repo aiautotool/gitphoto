@@ -1,3 +1,4 @@
+import 'discovery.dart';
 import 'envelope.dart';
 export 'envelope.dart';
 import 'package:flutter/material.dart';
@@ -83,7 +84,8 @@ Future<String> transfer(MemoryLibrary m) async {
       payloads[revision(reader.key, data)] = data;
     }
     for (final s in m.stories.where((s) => m.saved.containsKey(s.id))) {
-      if ({'person', 'growth'}.contains(s.kind) ||
+      if (discoveries.contains(s.kind) ||
+          {'person', 'growth'}.contains(s.kind) ||
           !s.ids.every(m.remote.containsKey)) {
         skipped++;
         continue;

@@ -26,9 +26,54 @@ import workmanager_apple
       super.userNotificationCenter(center, didReceive: response, withCompletionHandler: completionHandler)
     }
   }
+  private let testID = "kcv.memory.test"
+  private var checkingReminder: Bool { ProcessInfo.processInfo.environment["KCV_NOTIFY_CHECK"] == "1" }
+  private func reportReminder(_ message: String) {
+    guard checkingReminder else { return }
+    let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("kcv-notify-check.txt")
+    try? message.write(to: file, atomically: true, encoding: .utf8)
+  }
+  override func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+    let id = notification.request.identifier
+    if id == testID || id.hasPrefix(reminderID + ".") {
+      if id == testID { reportReminder("foreground received; banner requested") }
+      if #available(iOS 14.0, *) { completionHandler([.banner, .list, .sound]) }
+      else { completionHandler([.alert, .sound]) }
+    } else {
+      super.userNotificationCenter(center, willPresent: notification, withCompletionHandler: completionHandler)
+    }
+  }
+  private func sendTest(_ center: UNUserNotificationCenter, done: @escaping (Bool) -> Void) {
+    let content = UNMutableNotificationContent()
+    content.title = "KCT Vault"
+    content.body = "Thông báo thử · Nhắc kỷ niệm đã hoạt động."
+    content.sound = .default
+    let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false)
+    center.add(UNNotificationRequest(identifier: testID, content: content, trigger: trigger)) { error in
+      DispatchQueue.main.async { done(error == nil) }
+    }
+  }
   private func installMemories(_ registrar: FlutterPluginRegistrar) {
     let center = UNUserNotificationCenter.current()
     center.delegate = self
+    if checkingReminder {
+      DispatchQueue.main.asyncAfter(deadline: .now()+2) {
+        self.reportReminder("waiting for iOS permission")
+        center.requestAuthorization(options:[.alert,.sound]) { allowed, _ in
+          guard allowed else { self.reportReminder("permission denied"); return }
+          self.sendTest(center) { ok in
+            self.reportReminder(ok ? "test scheduled" : "schedule failed")
+            DispatchQueue.main.asyncAfter(deadline:.now()+9) {
+              center.getDeliveredNotifications { items in
+                if items.contains(where: { $0.request.identifier == self.testID }) {
+                  self.reportReminder("iOS delivered test")
+                }
+              }
+            }
+          }
+        }
+      }
+    }
     let channel = FlutterMethodChannel(name:"kcv/memories",binaryMessenger:registrar.messenger())
     memoryChannel = channel
     channel.setMethodCallHandler { [weak self] call, reply in
@@ -39,6 +84,18 @@ import workmanager_apple
       case "tap":
         reply(self.tappedMemory)
         self.tappedMemory = nil
+      case "test":
+        self.sendTest(center) { reply($0) }
+      case "status":
+        center.getNotificationSettings { settings in
+          let result = settings.authorizationStatus == .notDetermined ? "new" : settings.authorizationStatus == .denied ? "denied" : "allowed"
+          DispatchQueue.main.async { reply(result) }
+        }
+      case "next":
+        center.getPendingNotificationRequests { requests in
+          let first = requests.filter { $0.identifier.hasPrefix(self.reminderID + ".") }.compactMap { ($0.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() }.min()
+          DispatchQueue.main.async { reply(first.map { Int($0.timeIntervalSince1970 * 1000) }) }
+        }
       case "permission":
         center.requestAuthorization(options:[.alert, .sound]) { allowed, _ in
           DispatchQueue.main.async { reply(allowed) }
@@ -46,7 +103,7 @@ import workmanager_apple
       case "cancel":
         let ids = (0..<7).map { self.reminderID + "." + String($0) }
         center.removePendingNotificationRequests(withIdentifiers:ids)
-        center.removeDeliveredNotifications(withIdentifiers:ids)
+        if call.arguments as? Bool != false { center.removeDeliveredNotifications(withIdentifiers:ids) }
         reply(true)
       case "schedule":
         guard let data = call.arguments as? [String:Any], let token = data["token"] as? String,
@@ -55,6 +112,7 @@ import workmanager_apple
         let content = UNMutableNotificationContent()
         content.title = "KCT Vault"
         content.body = "Bạn có một kỷ niệm để xem lại."
+        content.sound = .default
         content.userInfo = ["token":token]
         let parts = DateComponents(year:year,month:month,day:day,hour:hour,minute:0)
         let trigger = UNCalendarNotificationTrigger(dateMatching:parts,repeats:false)
