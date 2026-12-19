@@ -1,5 +1,9 @@
 # KCT Vault
 
+## Chưa phát hành · Adaptive V3
+
+- Thêm Hỏi KCT Vault, học mẫu dương và âm, hoàn tác và xóa phản hồi trên máy. [Xem đánh giá](docs/AI-Architecture.md).
+
 ## 0.8.0+20 · 19/12/2026
 
 - Thêm Kỷ niệm tự chọn trong Thư viện, dòng thời gian, xem trình chiếu, sửa thứ tự, đặt tên, ẩn và lưu.
