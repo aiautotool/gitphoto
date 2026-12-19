@@ -1,5 +1,12 @@
 # KCT Vault
 
+## 0.8.4+29 · Intelligent UI V2
+
+- Chuyển ứng dụng di động sang năm tab, thêm giao diện sáng, tối và theo hệ thống.
+- Giới hạn bộ nhớ đệm ảnh thu nhỏ theo số mục. Vuốt lên để xem thông tin ảnh và đọc chữ trên iOS.
+- Bổ sung bộ lọc thời gian, trạng thái sao lưu, phân loại và ảnh trùng trong danh mục Vault.
+- Gợi ý kỷ niệm chưa xem và nhóm ảnh chụp gần nhau. Giữ định dạng kho và khóa hiện có.
+
 ## 0.8.3+28
 
 - Cho phép sao lưu video trên 1 GB từ thư viện và Google Takeout. Mỗi video giữ một mục và một ảnh đại diện.

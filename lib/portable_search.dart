@@ -1,3 +1,4 @@
+import 'app/search_service.dart';
 import 'memories/portable.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -184,11 +185,17 @@ class _PortableSearchState extends State<PortableSearch> {
 
   @override
   Widget build(BuildContext context) {
-    final match = compileQuery(search.text);
+    final match = SearchService(search.text);
+    final duplicates = match.duplicates
+        ? duplicateIds({
+            for (final e in media.entries)
+              if (e.value["type"] != "video") e.key: e.value,
+          })
+        : const <String>{};
     final hits =
         media.entries.where((e) {
           final m = e.value;
-          return match(
+          return match.matches(
             localIndex.putIfAbsent(
               e.key,
               () => searchText(
@@ -198,6 +205,9 @@ class _PortableSearchState extends State<PortableSearch> {
                 labels[e.key]?.tags ?? [],
               ),
             ),
+            duplicate: duplicates.contains(e.key),
+            saved: true,
+            classified: labels[e.key]?.status == 'AI_DONE',
           );
         }).toList()..sort(
           (a, b) =>

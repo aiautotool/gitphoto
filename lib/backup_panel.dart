@@ -1,3 +1,4 @@
+import 'design_system/vault_theme.dart';
 import 'vault_settings.dart';
 import 'vault_design.dart';
 import 'vault_storage.dart';
@@ -436,6 +437,30 @@ class _BackupPanelState extends State<BackupPanel> with WidgetsBindingObserver {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 30),
       children: [
+        if (widget.visible)
+          GroupBox([
+            ListTile(
+              leading: CircleAvatar(
+                backgroundColor: (enabled ? secureAccent : intelligence)
+                    .withValues(alpha: .15),
+                child: Icon(
+                  enabled ? Icons.shield_outlined : Icons.cloud_outlined,
+                  color: enabled
+                      ? Theme.of(context).colorScheme.secondary
+                      : Theme.of(context).colorScheme.primary,
+                ),
+              ),
+              title: Text(
+                enabled
+                    ? 'Sao lưu tự động đang bật'
+                    : repo == null
+                    ? 'Chưa kết nối kho'
+                    : 'Sao lưu đang tạm dừng',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              subtitle: Text(repo ?? 'Kết nối GitHub để bảo vệ ảnh'),
+            ),
+          ]),
         if (enabled && widget.visible)
           QueueSummary(
             key: ValueKey(repo),
@@ -575,17 +600,18 @@ class _BackupPanelState extends State<BackupPanel> with WidgetsBindingObserver {
                         await readBackground();
                       },
                     ),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.schedule),
-                      title: const Text('Trạng thái chạy nền'),
-                      subtitle: Text(bgInfo),
-                      trailing: const Icon(Icons.refresh),
-                      onTap: () async {
-                        await queueProcessing();
-                        await readBackground();
-                      },
-                    ),
+                    if (developerMode.value)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.schedule),
+                        title: const Text('Trạng thái chạy nền'),
+                        subtitle: Text(bgInfo),
+                        trailing: const Icon(Icons.refresh),
+                        onTap: () async {
+                          await queueProcessing();
+                          await readBackground();
+                        },
+                      ),
                     const Text(
                       'Khi mở app, sao lưu có thể dùng dữ liệu di động.',
                     ),

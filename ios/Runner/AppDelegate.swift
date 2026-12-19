@@ -284,6 +284,22 @@ import workmanager_apple
           } catch { reply(false) }
           return
         }
+        if call.method == "ocr" {
+          guard !paused, let input = call.arguments as? FlutterStandardTypedData else { reply(nil); return }
+          visionQueue.async {
+            autoreleasepool {
+              let request = VNRecognizeTextRequest()
+              request.recognitionLevel = .accurate
+              if #available(iOS 16.0, *) { request.automaticallyDetectsLanguage = true }
+              do {
+                try VNImageRequestHandler(data: input.data, options: [:]).perform([request])
+                let text = request.results?.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+                DispatchQueue.main.async { reply(text ?? "") }
+              } catch { DispatchQueue.main.async { reply(nil) } }
+            }
+          }
+          return
+        }
         if call.method == "faces" {
           guard !paused, let input = call.arguments as? FlutterStandardTypedData else { reply(nil); return }
           visionQueue.async {

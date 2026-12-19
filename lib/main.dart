@@ -1,3 +1,4 @@
+import 'design_system/vault_theme.dart';
 import 'portable_search.dart';
 import 'dart:typed_data';
 import 'gallery_stub.dart' if (dart.library.io) 'gallery.dart';
@@ -9,35 +10,25 @@ import 'package:http/http.dart' as http;
 import 'github.dart';
 import 'kcv.dart';
 
-void main() => runApp(
-  MaterialApp(
-    builder: protectApp,
-    debugShowCheckedModeBanner: false,
-    title: 'KCT Vault',
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff00878b))
-          .copyWith(
-            surface: Colors.white,
-            onSurface: const Color(0xff091530),
-            primary: const Color(0xff008388),
-            outlineVariant: const Color(0xffdce3ea),
-          ),
-      scaffoldBackgroundColor: Colors.white,
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-      ),
-      inputDecorationTheme: const InputDecorationTheme(
-        border: OutlineInputBorder(),
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await loadDesign();
+  runApp(
+    ValueListenableBuilder<ThemeMode>(
+      valueListenable: appearance,
+      child: gallery((file) => Vault(initial: file)),
+      builder: (_, mode, home) => MaterialApp(
+        builder: protectApp,
+        debugShowCheckedModeBanner: false,
+        title: 'KCT Vault',
+        themeMode: mode,
+        theme: vaultTheme(Brightness.light),
+        darkTheme: vaultTheme(Brightness.dark),
+        home: home,
       ),
     ),
-    darkTheme: ThemeData(
-      brightness: Brightness.dark,
-      colorSchemeSeed: const Color(0xff00878b),
-    ),
-    home: gallery((file) => Vault(initial: file)),
-  ),
-);
+  );
+}
 
 class Vault extends StatefulWidget {
   final XFile? initial;

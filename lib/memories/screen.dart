@@ -19,7 +19,15 @@ import 'story.dart';
 class MemoryShelf extends StatefulWidget {
   final VoidCallback backup;
   final bool visible;
-  const MemoryShelf({super.key, required this.backup, required this.visible});
+  final bool asTab;
+  final ValueChanged<MemoryLibrary>? onModel;
+  const MemoryShelf({
+    super.key,
+    this.asTab = false,
+    this.onModel,
+    required this.backup,
+    required this.visible,
+  });
   @override
   State<MemoryShelf> createState() => MemoryShelfState();
 }
@@ -129,6 +137,7 @@ class MemoryShelfState extends State<MemoryShelf> with WidgetsBindingObserver {
           model = m;
           error = null;
         });
+        widget.onModel?.call(m);
         await m.init();
       }
       if (!mounted || g != generation) return;
@@ -180,6 +189,17 @@ class MemoryShelfState extends State<MemoryShelf> with WidgetsBindingObserver {
     final m = model;
     if (error != null) {
       return TextButton(onPressed: start, child: Text('$error · Thử lại'));
+    }
+    if (widget.asTab) {
+      if (m == null) {
+        return const Center(child: CircularProgressIndicator.adaptive());
+      }
+      return ListenableBuilder(
+        listenable: m,
+        builder: (_, _) => m.ready
+            ? MemoryHome(m, widget.backup, key: ObjectKey(m))
+            : const Center(child: CircularProgressIndicator.adaptive()),
+      );
     }
     if (m == null) return const SizedBox.shrink();
     return ListenableBuilder(
@@ -416,7 +436,7 @@ class _MemoryHomeState extends State<MemoryHome> {
         body: SafeArea(
           child: !m.enabled
               ? Center(
-                  child: Padding(
+                  child: SingleChildScrollView(
                     padding: const EdgeInsets.all(26),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,

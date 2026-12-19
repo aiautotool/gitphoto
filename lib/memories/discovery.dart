@@ -1,6 +1,6 @@
 import 'engine.dart';
 
-const discoveries = {'echo', 'return', 'film', 'soon'};
+const discoveries = {'similar', 'echo', 'return', 'film', 'soon'};
 
 List<FrameInfo> representatives(Iterable<FrameInfo> input, int limit) {
   final rows = input.toList()..sort((a, b) => a.date.compareTo(b.date));
@@ -121,11 +121,41 @@ List<Story> discover(
       ),
     );
   }
-  return [...out, ...pairs]
+  return [...out, ...pairs, ...similarShots(rows)]
       .where(
         (s) =>
             !rules.hidden.contains('t:${s.kind}') &&
             !rules.hidden.contains('s:${s.id}'),
       )
       .toList();
+}
+
+// Input is already sorted and privacy-filtered. Compare at most eight
+// neighbours per shot. A matching visual hash is never proof of file equality.
+List<Story> similarShots(List<FrameInfo> rows) {
+  final found = <Story>[], used = <String>{};
+  for (int i = rows.length - 1; i > 0 && found.length < 12; i--) {
+    final a = rows[i];
+    if (a.hash == 0 || used.contains(a.id)) continue;
+    final ids = [a.id];
+    for (int j = i - 1; j >= 0 && i - j <= 8; j--) {
+      final b = rows[j];
+      if (a.date.difference(b.date) > const Duration(minutes: 2)) break;
+      if (!used.contains(b.id) && !ids.contains(b.id) && near(a.hash, b.hash)) {
+        ids.add(b.id);
+      }
+    }
+    if (ids.length > 1) {
+      used.addAll(ids);
+      found.add(
+        Story(
+          'similar:${a.id}',
+          'similar',
+          'Ảnh gần giống · ${stamp(a.date)}',
+          ids,
+        ),
+      );
+    }
+  }
+  return found;
 }

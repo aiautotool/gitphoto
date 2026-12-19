@@ -1,3 +1,4 @@
+import '../app/search_service.dart';
 import 'package:flutter/material.dart';
 import 'package:photo_manager/photo_manager.dart';
 import '../smart_screen.dart' show SmartPhoto, currentStore;
@@ -9,11 +10,19 @@ import 'profile.dart';
 import 'intent.dart';
 
 class DotPage extends StatefulWidget {
+  final bool embedded;
   final SmartStore db;
   final List<SmartPhoto> rows;
   final Widget Function(SmartPhoto) tile;
   final Future<void> Function(Request)? onResult;
-  const DotPage(this.db, this.rows, this.tile, {super.key, this.onResult});
+  const DotPage(
+    this.db,
+    this.rows,
+    this.tile, {
+    super.key,
+    this.onResult,
+    this.embedded = false,
+  });
   @override
   State<DotPage> createState() => _DotPageState();
 }
@@ -44,7 +53,7 @@ class _DotPageState extends State<DotPage> with WidgetsBindingObserver {
     if (!mounted || closed) return;
     closed = true;
     final route = ModalRoute.of(context);
-    if (route != null && route.isActive) {
+    if (!widget.embedded && route != null && route.isActive) {
       Navigator.of(context).popUntil((r) => r == route || r.isFirst);
       if (route.isCurrent) Navigator.pop(context);
     }
@@ -153,7 +162,7 @@ class _DotPageState extends State<DotPage> with WidgetsBindingObserver {
         case Skill.count:
         case Skill.recall:
         case Skill.album:
-          final matches = compileQuery(r.query);
+          final matches = SearchService(r.query).text;
           int n = 0;
           for (int i = 0; i < rows.length; i++) {
             if (i % 500 == 0) {
@@ -232,20 +241,46 @@ class _DotPageState extends State<DotPage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final p = profile;
     return Scaffold(
-      appBar: AppBar(title: const Text('KCT Dot Mini')),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: (i) => setState(() => tab = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.blur_on), label: 'Dot'),
-          NavigationDestination(icon: Icon(Icons.history), label: 'Hoạt động'),
-          NavigationDestination(
-            icon: Icon(Icons.psychology_outlined),
-            label: 'Trí nhớ',
-          ),
-          NavigationDestination(icon: Icon(Icons.tune), label: 'Cài đặt'),
+      appBar: AppBar(
+        title: Text(['Dot', 'Hoạt động', 'Trí nhớ', 'Cài đặt Dot'][tab]),
+        leading: widget.embedded && tab != 0
+            ? BackButton(onPressed: () => setState(() => tab = 0))
+            : null,
+        actions: [
+          if (widget.embedded)
+            PopupMenuButton<int>(
+              tooltip: 'Tùy chọn Dot',
+              onSelected: (i) => setState(() => tab = i),
+              itemBuilder: (_) => [
+                for (int i = 0; i < 4; i++)
+                  PopupMenuItem(
+                    value: i,
+                    child: Text(
+                      ['Trò chuyện', 'Hoạt động', 'Trí nhớ', 'Cài đặt Dot'][i],
+                    ),
+                  ),
+              ],
+            ),
         ],
       ),
+      bottomNavigationBar: widget.embedded
+          ? null
+          : NavigationBar(
+              selectedIndex: tab,
+              onDestinationSelected: (i) => setState(() => tab = i),
+              destinations: const [
+                NavigationDestination(icon: Icon(Icons.blur_on), label: 'Dot'),
+                NavigationDestination(
+                  icon: Icon(Icons.history),
+                  label: 'Hoạt động',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.psychology_outlined),
+                  label: 'Trí nhớ',
+                ),
+                NavigationDestination(icon: Icon(Icons.tune), label: 'Cài đặt'),
+              ],
+            ),
       body: SafeArea(
         child: Column(
           children: [
@@ -355,11 +390,7 @@ class _DotPageState extends State<DotPage> with WidgetsBindingObserver {
                     Wrap(
                       spacing: 6,
                       children: [
-                        for (final q in [
-                          'Kiểm tra sao lưu',
-                          'Ngày này năm ngoái',
-                          'Hôm nay có gì mới?',
-                        ])
+                        for (final q in availableShortcuts(DateTime.now()))
                           ActionChip(label: Text(q), onPressed: () => send(q)),
                       ],
                     ),

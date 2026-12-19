@@ -1,3 +1,4 @@
+import 'design_system/vault_theme.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -133,19 +134,53 @@ class _VaultSettingsState extends State<VaultSettings> {
           detail: widget.permission,
         ),
       ]),
-      ExpansionTile(
-        title: const Text('Nâng cao'),
-        children: [
-          entry(
-            Icons.build_outlined,
-            'Công cụ kiểm thử thủ công',
-            widget.advanced,
+      GroupBox([
+        ValueListenableBuilder(
+          valueListenable: appearance,
+          builder: (_, mode, _) => ListTile(
+            leading: const Icon(Icons.contrast),
+            title: const Text('Giao diện'),
+            subtitle: DropdownButton<ThemeMode>(
+              isExpanded: true,
+              value: mode,
+              items: [
+                for (final item in appearanceNames.entries)
+                  DropdownMenuItem(value: item.key, child: Text(item.value)),
+              ],
+              onChanged: (value) async {
+                if (value == null) return;
+                appearance.value = value;
+                await prefs.setString('appearance.v2', value.name);
+              },
+            ),
           ),
-        ],
+        ),
+      ]),
+      ValueListenableBuilder(
+        valueListenable: developerMode,
+        builder: (_, enabled, _) => ExpansionTile(
+          title: const Text('Nâng cao'),
+          children: [
+            SwitchListTile.adaptive(
+              title: const Text('Chế độ nhà phát triển'),
+              value: enabled,
+              onChanged: (v) async {
+                developerMode.value = v;
+                await prefs.setBool('ui.developer', v);
+              },
+            ),
+            if (enabled)
+              entry(
+                Icons.build_outlined,
+                'Công cụ kiểm thử thủ công',
+                widget.advanced,
+              ),
+          ],
+        ),
       ),
       const SizedBox(height: 16),
       const Center(
-        child: Text('KCT Vault 0.8.0', style: TextStyle(color: Colors.grey)),
+        child: Text('KCT Vault 0.8.4', style: TextStyle(color: Colors.grey)),
       ),
     ],
   );

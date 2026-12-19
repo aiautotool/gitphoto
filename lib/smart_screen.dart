@@ -1,3 +1,4 @@
+import 'app/search_service.dart';
 import 'dot/screen.dart';
 import 'dot/intent.dart';
 import 'vault_design.dart';
@@ -256,13 +257,16 @@ class _TagSheetState extends State<TagSheet> {
 }
 
 class SmartScreen extends StatefulWidget {
-  final bool albums, creating, dotFirst;
+  final String? initialQuery;
+  final bool albums, creating, dotFirst, embedded;
   final VoidCallback showBackup;
   const SmartScreen({
     super.key,
+    this.initialQuery,
     this.albums = false,
     this.creating = false,
     this.dotFirst = false,
+    this.embedded = false,
     required this.showBackup,
   });
   @override
@@ -273,6 +277,7 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
   final search = TextEditingController();
   final rows = <SmartPhoto>[];
   final rules = <String, Map>{};
+  final backed = <String>{};
   late SmartStore db;
   int repo = 0;
   PreviewCache? cache;
@@ -290,6 +295,7 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.initialQuery != null) choose(widget.initialQuery!);
     load();
   }
 
@@ -396,6 +402,7 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
         }
       }
       final result = <String, SmartPhoto>{};
+      final verified = <String>{};
       final flags = await prefs.getAll();
       final perm = await PhotoManager.getPermissionState(
         requestOption: const PermissionRequestOption(),
@@ -421,6 +428,7 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
             for (final a in batch) {
               final tag = assetTag(db.key, a);
               final id = flags['manifest.$tag'] as String? ?? 'local-$tag';
+              if (flags[tag] == true) verified.add(id);
               result[id] = SmartPhoto(
                 id,
                 a.title ?? '',
@@ -454,6 +462,9 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
         });
       }
       if (!mounted || epoch != generation || hidden) return;
+      backed
+        ..clear()
+        ..addAll(verified);
       indexReady = true;
       rows
         ..clear()
@@ -671,6 +682,7 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
         db,
         rows,
         tile,
+        embedded: widget.embedded,
         onResult: (request) async {
           final source = db;
           if ((await currentStore()).key != source.key || !mounted || hidden) {
@@ -693,9 +705,24 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
       }
     }
     final excluded = (rules[activeRule]?['exclude'] as List? ?? []).toSet();
-    final match = compileQuery(query);
+    final match = SearchService(query);
+    final duplicates = match.duplicates
+        ? duplicateIds({
+            for (final p in rows)
+              if (p.remote != null && p.type != "video") p.id: p.remote!.data,
+          })
+        : const <String>{};
     final hits = rows
-        .where((p) => !excluded.contains(p.id) && match(p.index))
+        .where(
+          (p) =>
+              !excluded.contains(p.id) &&
+              match.matches(
+                p.index,
+                duplicate: duplicates.contains(p.id),
+                saved: p.remote != null || backed.contains(p.id),
+                classified: p.labels.status == "AI_DONE",
+              ),
+        )
         .toList();
     final pending = rows.where((p) => p.labels.status != 'AI_DONE').length;
     return Scaffold(
@@ -707,7 +734,9 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
           IconButton(
             tooltip: 'KCT Dot Mini',
             icon: const Icon(Icons.blur_on, color: teal),
-            onPressed: loading || running || !indexReady
+            onPressed: widget.embedded
+                ? () => setState(() => dotFirst = true)
+                : loading || running || !indexReady
                 ? null
                 : () async {
                     final source = db;

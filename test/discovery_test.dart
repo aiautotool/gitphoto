@@ -24,7 +24,12 @@ void main() {
         now: now,
         rules: MemoryRules(),
       ));
-      expect(result.map((s) => s.kind).toSet(), discoveries);
+      expect(result.map((s) => s.kind).toSet(), {
+        'soon',
+        'film',
+        'return',
+        'echo',
+      });
       expect(result.first.id, 'soon:2027-01-02');
       expect(result.expand((s) => s.ids), isNot(contains('future')));
       expect(result.last.ids, ['2022', '2023']);

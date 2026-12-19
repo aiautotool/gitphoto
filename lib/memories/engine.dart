@@ -5,6 +5,7 @@ import 'dart:typed_data';
 String dateKey(DateTime d) => d.toIso8601String().substring(0, 10);
 String stamp(DateTime d) => '${d.day}/${d.month}/${d.year}';
 const kinds = {
+  'similar': 'Ảnh gần giống',
   'soon': 'Sắp đến ngày',
   'film': 'Phim ngắn',
   'return': 'Nơi từng đến',

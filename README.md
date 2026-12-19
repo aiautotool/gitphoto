@@ -1,6 +1,10 @@
-# KCT Vault · 0.8.3
+# KCT Vault · 0.8.4
 
-Chạm bong bóng **Dot** trên bất kỳ tab chính nào để mở trợ lý. Kéo bong bóng để đổi vị trí, thả tay để ghim vào cạnh gần nhất. Thử “Tìm ảnh biển năm ngoái”, “Bỏ video ra”, rồi “Tạo album từ kết quả này”. Kiểm tra bộ lọc và nhập tên trước khi lưu. [Phạm vi Dot Mini](docs/BRD-Dot-Mini.md#build-26).
+Bản thử nghiệm [Intelligent UI V2](docs/UI-Architecture.md) trên iOS và Android có năm tab **Ảnh**, **Bộ sưu tập**, **Kỷ niệm**, **Dot** và **Vault**. Chọn giao diện trong Cài đặt. Các công cụ thử nghiệm nằm trong chế độ nhà phát triển.
+
+Vuốt lên khi xem ảnh trên máy để xem thông tin hoặc tìm ảnh cùng ngày. Trên iPhone, chọn **Đọc chữ trong ảnh** để nhận dạng văn bản cục bộ. Trong **Bộ sưu tập**, thử **Chưa sao lưu**, **Ảnh trùng trong Vault** hoặc **Tháng trước**. Khả năng tìm kiếm phụ thuộc vào các ảnh đã cấp quyền và danh mục Vault đã tải.
+
+Chạm bong bóng **Dot** trong Ảnh hoặc Bộ sưu tập để mở trợ lý, hoặc mở tab **Dot**. Kéo bong bóng để đổi vị trí, thả tay để ghim vào cạnh gần nhất. Thử “Tìm ảnh biển năm ngoái”, “Bỏ video ra”, rồi “Tạo album từ kết quả này”. Kiểm tra bộ lọc và nhập tên trước khi lưu. [Phạm vi Dot Mini](docs/BRD-Dot-Mini.md#build-26).
 
 Trên iOS, chế độ nguồn điện thấp vẫn cho phép phân tích khi đang mở app hoặc đang sạc. Máy quá nóng hoặc pin dưới 15% khi không sạc sẽ tạm dừng phân tích.
 
@@ -12,13 +16,13 @@ Mở **Thư viện → Kỷ niệm → Bật Kỷ niệm** để nhóm ảnh nga
 
 Google Takeout áp dụng cùng thứ tự trong từng ZIP theo thời điểm UTC để giữ vị trí khi chuyển múi giờ. ZIP đang nhập dở từ phiên bản cũ được quét lại một lần theo thứ tự mới và đối chiếu trùng trước khi thêm. Không lưu danh sách ưu tiên trên GitHub.
 
-**Sao lưu → Hàng đợi** hiển thị các mục trong thư viện được cấp quyền trên máy. Vòng tiến độ dựa vào dấu xác minh cục bộ, không kiểm tra lại toàn bộ GitHub mỗi lần mở. Lỗi hiển thị trong phiên. Thử lại và tạm dừng áp dụng cho cả phiên đồng bộ.
+**Vault → Hàng đợi** hiển thị các mục trong thư viện được cấp quyền trên máy. Vòng tiến độ dựa vào dấu xác minh cục bộ, không kiểm tra lại toàn bộ GitHub mỗi lần mở. Lỗi hiển thị trong phiên. Thử lại và tạm dừng áp dụng cho cả phiên đồng bộ.
 
-**Dung lượng** hiển thị ước tính của kho và dung lượng ảnh thu nhỏ. Dọn bộ nhớ đệm chỉ xóa ảnh thu nhỏ trên thiết bị. **Sao lưu → Khôi phục Vault** mở quy trình nhập khóa và tải từng mục từ thư viện GitHub.
+**Dung lượng** hiển thị ước tính của kho và dung lượng ảnh thu nhỏ. Dọn bộ nhớ đệm chỉ xóa ảnh thu nhỏ trên thiết bị. **Vault → Khôi phục Vault** mở quy trình nhập khóa và tải từng mục từ thư viện GitHub.
 
 **Cài đặt → Bảo mật** trên iOS cho phép khóa giao diện ngay hoặc tự khóa khi mở app và khi vào nền. iOS xác thực bằng sinh trắc học hoặc mật mã thiết bị. Tùy chọn mặc định tắt. Khóa giao diện vẫn cho phép sao lưu nền và không thay thế tệp khóa khôi phục.
 
-Trên iPhone chọn **Sao lưu → Đăng nhập GitHub**. Dán mã một lần được tự sao chép trên github.com/login/device, cấp quyền rồi quay về ứng dụng. Chọn kho private có quyền ghi hoặc tạo kho riêng. Lưu khóa khôi phục ngoài thiết bị trước khi bật. Không gửi khóa cho bất kỳ ai.
+Trên iPhone chọn **Vault → Đăng nhập GitHub**. Dán mã một lần được tự sao chép trên github.com/login/device, cấp quyền rồi quay về ứng dụng. Chọn kho private có quyền ghi hoặc tạo kho riêng. Lưu khóa khôi phục ngoài thiết bị trước khi bật. Không gửi khóa cho bất kỳ ai.
 
 Ứng dụng yêu cầu scope repo của OAuth App KCT Vault. Quyền này bao trùm các kho khác mà tài khoản có thể truy cập. Chỉ chọn kho dành riêng cho dữ liệu cá nhân và không có cộng tác viên nếu muốn giữ riêng tư. Ngắt kết nối xóa phiên cục bộ và giữ khóa kho. Thu hồi quyền tại [GitHub Applications](https://github.com/settings/applications).
 
@@ -38,7 +42,7 @@ Mở kính lúp trong **Thư viện**, biểu tượng album thông minh trong *
 
 ## Google Photos qua Takeout trên iPhone
 
-1. Bật sao lưu vào đúng kho GitHub private và lưu khóa khôi phục. Mở **Sao lưu → Google Photos → Mở Google Takeout**.
+1. Bật sao lưu vào đúng kho GitHub private và lưu khóa khôi phục. Mở **Vault → Google Photos → Mở Google Takeout**.
 2. Đăng nhập trên trang Google, bỏ chọn tất cả và chỉ chọn Google Photos. Ảnh tĩnh trên 1 GB được bỏ qua. Để nhập lại video lớn từng bị bỏ qua trong ZIP đã đánh dấu hoàn tất, chọn nhập ZIP đó một lần nữa.
 3. Chọn Thêm vào Drive, lịch 2 tháng một lần trong một năm và ZIP 1 GB. Chọn Tạo bản xuất. Gia hạn lịch sau một năm. Các tệp trên Drive chiếm dung lượng và chưa được KCT Vault mã hóa.
 4. Sau khi nhận email hoàn tất, mở Google Drive và đăng nhập. Trong Tệp, bật Drive ở Duyệt → … → Sửa. Trong KCT Vault chọn **Liên kết thư mục Takeout**. Chọn đúng thư mục riêng chứa trực tiếp các tệp `takeout-*.zip`.
@@ -52,7 +56,7 @@ App xử lý các định dạng ảnh và video được hỗ trợ dưới Tak
 
 **Thư viện → Tất cả** ghép theo ngày chụp, ưu tiên mục Photos khi có liên kết đúng phiên bản với mã bản sao. Ảnh cũ chưa có liên kết có thể xuất hiện hai lần. Liên kết sau khi tải về chỉ phục vụ hiển thị và không cấp quyền xóa. Có thể lọc riêng iPhone hoặc GitHub. Danh mục và ảnh thu nhỏ trong bộ nhớ đệm đều được mã hóa. iOS có thể thu hồi bộ nhớ đệm khi thiếu dung lượng. Xem bản gốc chỉ còn trên GitHub cần có mạng.
 
-**Sao lưu → Kiểm tra kho GitHub** đọc lại danh mục và mọi phần của từng bản gốc, xác thực mã hóa, mã nội dung và kích thước, rồi kiểm tra lại phiên bản các đối tượng đã đọc. Kết quả chỉ bao gồm các mục còn trong danh mục tại lúc bắt đầu, không phát hiện được bản ghi đã bị xóa trước đó. Lưu lượng có thể tương đương toàn bộ kho. Không ghi ảnh vào Photos. Giải phóng dung lượng luôn quét lại độc lập.
+**Vault → Kiểm tra kho GitHub** đọc lại danh mục và mọi phần của từng bản gốc, xác thực mã hóa, mã nội dung và kích thước, rồi kiểm tra lại phiên bản các đối tượng đã đọc. Kết quả chỉ bao gồm các mục còn trong danh mục tại lúc bắt đầu, không phát hiện được bản ghi đã bị xóa trước đó. Lưu lượng có thể tương đương toàn bộ kho. Không ghi ảnh vào Photos. Giải phóng dung lượng luôn quét lại độc lập.
 
 ## Trạng thái và xóa từng mục trên iPhone
 
@@ -66,7 +70,7 @@ Chọn **Thư viện → GitHub**. Ứng dụng đọc danh mục mã hóa của
 
 ## Giải phóng hàng loạt
 
-Trong **Sao lưu → Giải phóng dung lượng**, chọn **Quét tất cả ảnh và video**. Giữ ứng dụng mở và dùng Wi-Fi. Chỉ mục có dấu hoàn tất của kho hiện tại mới được đối chiếu lại, bao gồm mọi khối và manifest. Các mục đã chỉnh sửa, ảnh chụp liên tiếp hoặc có tài nguyên ngoài phạm vi hỗ trợ được giữ lại. Ứng dụng kiểm tra lại các blob và phiên bản tài nguyên trước khi yêu cầu Photos xóa. Xác nhận cả trong ứng dụng lẫn hệ thống. Không có thao tác xóa GitHub.
+Trong **Vault → Giải phóng dung lượng**, chọn **Quét tất cả ảnh và video**. Giữ ứng dụng mở và dùng Wi-Fi. Chỉ mục có dấu hoàn tất của kho hiện tại mới được đối chiếu lại, bao gồm mọi khối và manifest. Các mục đã chỉnh sửa, ảnh chụp liên tiếp hoặc có tài nguyên ngoài phạm vi hỗ trợ được giữ lại. Ứng dụng kiểm tra lại các blob và phiên bản tài nguyên trước khi yêu cầu Photos xóa. Xác nhận cả trong ứng dụng lẫn hệ thống. Không có thao tác xóa GitHub.
 
 Dung lượng hiển thị là tổng số byte gốc của các mục đủ điều kiện. iCloud tối ưu dung lượng và thư mục Đã xóa gần đây có thể làm dung lượng trống thực tế khác đi. Luôn giữ Recovery Key và một bản sao độc lập. Hãy thử mở và khôi phục một mục trước khi dọn hàng loạt.
 

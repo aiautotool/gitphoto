@@ -1,3 +1,4 @@
+import 'dart:convert';
 import '../tags.dart';
 
 enum Skill {
@@ -136,4 +137,20 @@ Request parseDot(String raw, DateTime now, [Request? prior]) {
             ? prior?.to
             : null),
   );
+}
+
+// Only expose shortcuts that resolve to their registered read-only skill.
+final dotShortcuts = Map<String, String>.from(
+  jsonDecode(r"""
+{"backup":"Kiểm tra sao lưu","recall":"Ngày này năm ngoái","digest":"Hôm nay có gì mới?"}
+"""),
+);
+Iterable<String> availableShortcuts(DateTime now) sync* {
+  for (final entry in dotShortcuts.entries) {
+    final skill = parseDot(entry.value, now).skill;
+    if ({Skill.backup, Skill.recall, Skill.digest}.contains(skill) &&
+        skill.name == entry.key) {
+      yield entry.value;
+    }
+  }
 }
