@@ -1,4 +1,5 @@
-import '../lib/memories/engine.dart';
+import 'dart:io';
+import 'package:kct_vault/memories/engine.dart';
 
 void main() {
   for (final size in [1000, 10000, 50000]) {
@@ -15,6 +16,8 @@ void main() {
     final watch = Stopwatch()..start();
     final stories = compose(photos, DateTime(2026, 12, 19), MemoryRules());
     watch.stop();
-    print('$size | ${stories.length} | ${watch.elapsedMilliseconds} ms');
+    stdout.writeln(
+      '$size | ${stories.length} | ${watch.elapsedMilliseconds} ms',
+    );
   }
 }

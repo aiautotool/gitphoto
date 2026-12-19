@@ -20,11 +20,12 @@ void main() {
       final data = <String, Uint8List>{};
       var writes = 0;
       final client = MockClient((req) async {
-        if (req.url.path == '/repos/o/r')
+        if (req.url.path == '/repos/o/r') {
           return http.Response(
             '{"id":2,"private":true,"visibility":"private","full_name":"o/r","permissions":{"push":true,"pull":true}}',
             200,
           );
+        }
         expect(
           req.url.path,
           matches(

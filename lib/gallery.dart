@@ -32,6 +32,7 @@ class Library extends StatefulWidget {
 }
 
 class _LibraryState extends State<Library> with WidgetsBindingObserver {
+  final memories = GlobalKey<MemoryShelfState>();
   int tab = 0, version = 0;
   int source = Platform.environment['KCV_OPEN_CLOUD'] == '1' ? 2 : 0;
   bool get remote => source == 2;
@@ -278,7 +279,7 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
                   ],
                 ),
               ),
-            MemoryShelf(backup: showBackup, visible: tab == 0),
+            MemoryShelf(key: memories, backup: showBackup, visible: tab == 0),
             Expanded(
               child: IndexedStack(
                 index: tab,
@@ -412,6 +413,7 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
                   ),
                   if (tab == 3)
                     VaultSettings(
+                      memories: () => memories.currentState?.open(),
                       backup: showBackup,
                       smart: () => Navigator.push(
                         context,

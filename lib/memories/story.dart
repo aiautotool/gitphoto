@@ -112,7 +112,7 @@ class _StoryViewState extends State<StoryView>
 
   bool rendering = false;
   Future<void> export(Story story) async {
-    final wide = await showDialog<bool>(
+    final format = await showDialog<String>(
       context: context,
       builder: (c) => SimpleDialog(
         title: const Text('Xuất video MP4'),
@@ -123,15 +123,16 @@ class _StoryViewState extends State<StoryView>
               'Video từ ảnh xem trước, không âm thanh. Tệp xuất ra ngoài Vault không được mã hóa.',
             ),
           ),
-          for (final choice in [false, true])
+          for (final choice in ['9:16', '16:9', '1:1', '4:5'])
             SimpleDialogOption(
               onPressed: () => Navigator.pop(c, choice),
-              child: Text(choice ? 'Ngang · 1280 × 720' : 'Dọc · 720 × 1280'),
+              child: Text(choice),
             ),
         ],
       ),
     );
-    if (wide == null || !mounted || background) return;
+    if (format == null || !mounted || background) return;
+    renderProgress.value = null;
     setState(() => rendering = true);
     String message = 'Đã hủy xuất video.';
     try {
@@ -146,7 +147,9 @@ class _StoryViewState extends State<StoryView>
       final saved = await memoryChannel.invokeMethod<bool>('render', {
         'images': images,
         'seconds': m.seconds,
-        'wide': wide,
+        'format': format,
+        'title': story.title,
+        'dates': [for (final id in story.ids) stamp(m.frames[id]!.date)],
       });
       if (saved == true) message = 'Đã xuất MP4.';
     } catch (_) {
@@ -234,7 +237,11 @@ class _StoryViewState extends State<StoryView>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const CircularProgressIndicator(),
+              ValueListenableBuilder<double?>(
+                valueListenable: renderProgress,
+                builder: (_, value, _) =>
+                    CircularProgressIndicator(value: value),
+              ),
               const Text('Đang tạo video…'),
               TextButton(
                 onPressed: () {

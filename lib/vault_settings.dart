@@ -12,12 +12,13 @@ import 'vault_storage.dart';
 final wifiOnly = ValueNotifier(true);
 
 class VaultSettings extends StatefulWidget {
-  final VoidCallback backup, smart, advanced;
+  final VoidCallback backup, smart, advanced, memories;
   final String permission;
   const VaultSettings({
     super.key,
     required this.backup,
     required this.smart,
+    required this.memories,
     required this.advanced,
     required this.permission,
   });
@@ -119,6 +120,7 @@ class _VaultSettingsState extends State<VaultSettings> {
         entry(Icons.storage_rounded, 'Dung lượng', () => storagePage(context)),
       ]),
       GroupBox([
+        entry(Icons.photo_album_outlined, 'Kỷ niệm', widget.memories),
         entry(
           Icons.auto_awesome_outlined,
           'AI và album thông minh',

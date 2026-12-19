@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import '../catalog.dart';
 import 'library.dart';
 import 'engine.dart';
 
+final renderProgress = ValueNotifier<double?>(null);
 const memoryChannel = MethodChannel('kcv/memories');
 String tokenForStory(MemoryLibrary m, Story s) =>
     fingerprint(m.store.key, 'reminder/${s.id}');
@@ -13,40 +15,83 @@ DateTime nextTime(DateTime now, int hour) {
   return d.isAfter(now) ? d : DateTime(now.year, now.month, now.day + 1, hour);
 }
 
-Future<void> scheduleMemory(MemoryLibrary m) async {
-  if (!Platform.isIOS || m.closed) return;
+// Serialize native cancellation and replacement across rapid preference edits.
+Future<void> _pending = Future.value();
+Future<void> scheduleMemory(MemoryLibrary m) {
+  if (!Platform.isIOS || m.closed) return Future.value();
+  final next = _pending.then((_) => _replace(m));
+  _pending = next.catchError((Object _) {});
+  return next;
+}
+
+Future<void> _replace(MemoryLibrary m) async {
+  if (m.closed) return;
   await memoryChannel.invokeMethod('cancel');
-  if (!m.enabled || !m.notify || m.stories.isEmpty || m.closed) return;
-  final now = DateTime.now(), when = nextTime(DateTime.now(), m.hour);
+  if (!m.enabled || !m.notify || m.closed || m.running) return;
+  final now = DateTime.now(), first = nextTime(DateTime.now(), m.hour);
   final log = await m.db.getRecord('reminders') ?? {};
-  final history = Map<String, String>.from(log['dates'] ?? {});
-  final day = dateKey(when);
-  history.removeWhere((k, v) => when.difference(DateTime.parse(k)).inDays >= 7);
-  if (history.length >= 3 && !history.containsKey(day)) return;
-  final eligible = m.stories.where(
-    (s) =>
-        !m.seen.contains(s.id) &&
-        (s.kind != 'day' || dateKey(now) == day) &&
-        !history.entries.any(
-          (e) => e.key != day && e.value == tokenForStory(m, s),
-        ),
+  final history = Map<String, int>.from(log['sent'] ?? {});
+  history.removeWhere(
+    (k, v) =>
+        v > now.millisecondsSinceEpoch ||
+        now.difference(DateTime.fromMillisecondsSinceEpoch(v)).inDays > 7,
   );
-  if (eligible.isEmpty || m.closed) return;
-  final token = tokenForStory(m, eligible.first);
-  if (!m.enabled ||
-      !m.notify ||
-      !m.stories.any((s) => tokenForStory(m, s) == token)) {
-    return;
+  final used = history.keys.toSet();
+  final usedDates = history.values
+      .map((v) => dateKey(DateTime.fromMillisecondsSinceEpoch(v)))
+      .toSet();
+  final future = <String, String>{};
+  final input = m.frames.values.toList();
+  for (int i = 0; i < 7; i++) {
+    if (!m.enabled || !m.notify || m.closed || m.running) return;
+    final date = DateTime(first.year, first.month, first.day + i, m.hour);
+    final key = dateKey(date);
+    if (usedDates.contains(key) ||
+        history.values
+                .where(
+                  (v) =>
+                      date
+                          .difference(DateTime.fromMillisecondsSinceEpoch(v))
+                          .inHours <
+                      168,
+                )
+                .length >=
+            3) {
+      continue;
+    }
+    final anniversaries = compose(
+      input
+          .where((f) => f.date.month == date.month && f.date.day == date.day)
+          .toList(),
+      date,
+      m.rules,
+    ).where((s) => s.kind == 'day' && !m.saved.containsKey(s.id));
+    final options = [
+      ...anniversaries,
+      ...m.stories.where((s) => s.kind != 'day' && s.kind != 'week'),
+    ];
+    final choice = options
+        .where(
+          (s) => !m.seen.contains(s.id) && !used.contains(tokenForStory(m, s)),
+        )
+        .firstOrNull;
+    if (choice == null) continue;
+    final token = tokenForStory(m, choice);
+    final ok = await memoryChannel.invokeMethod<bool>('schedule', {
+      'slot': i,
+      'year': date.year,
+      'month': date.month,
+      'day': date.day,
+      'hour': date.hour,
+      'token': token,
+    });
+    if (ok == true) {
+      history[token] = date.millisecondsSinceEpoch;
+      used.add(token);
+      future[key] = choice.id;
+    }
   }
-  final ok = await memoryChannel.invokeMethod<bool>('schedule', {
-    'year': when.year,
-    'month': when.month,
-    'day': when.day,
-    'hour': when.hour,
-    'token': token,
-  });
-  if (ok == true && !m.closed) {
-    history[day] = token;
-    await m.db.save('reminders', {'dates': history});
+  if (!m.closed) {
+    await m.db.save('reminders', {'sent': history, 'plan': future});
   }
 }

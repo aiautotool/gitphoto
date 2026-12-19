@@ -70,7 +70,8 @@ class MemoryLibrary extends ChangeNotifier {
   final saved = <String, Map>{};
   final weights = <String, int>{};
   List<Story> stories = [];
-  bool enabled = false,
+  bool showShelf = true,
+      enabled = false,
       adjacent = false,
       notify = false,
       running = false,
@@ -102,6 +103,7 @@ class MemoryLibrary extends ChangeNotifier {
     final p = await db.getRecord('preferences');
     if (closed) return;
     if (p != null) {
+      showShelf = p['showShelf'] != false;
       enabled = p['enabled'] == true;
       adjacent = p['adjacent'] == true;
       notify = p['notify'] == true;
@@ -121,6 +123,7 @@ class MemoryLibrary extends ChangeNotifier {
 
   Future<void> persist() async {
     await db.save('preferences', {
+      'showShelf': showShelf,
       'enabled': enabled,
       'notify': notify,
       'hour': hour,
@@ -165,7 +168,10 @@ class MemoryLibrary extends ChangeNotifier {
       final ids = List<String>.from(e.value['ids'])
           .where((id) => frames[id] != null && policy.allows(frames[id]!))
           .toList();
-      if (ids.isNotEmpty) {
+      if (ids.isNotEmpty &&
+          (!{'person', 'growth'}.contains(kind) ||
+              ids.length == e.value['ids'].length &&
+                  names.containsKey(e.key.split(':').last))) {
         stories.add(Story(e.key, kind, e.value['title'], ids));
       }
     }
@@ -217,6 +223,10 @@ class MemoryLibrary extends ChangeNotifier {
       names.clear();
       stories = [];
       if (people != null) names.addAll(people.names);
+      if (people == null && hidden.any((h) => h.startsWith('p:'))) {
+        status = 'Cần mở Album Người để áp dụng bộ lọc riêng tư.';
+        return;
+      }
       final permission = await PhotoManager.getPermissionState(
         requestOption: const PermissionRequestOption(),
       );
@@ -258,6 +268,7 @@ class MemoryLibrary extends ChangeNotifier {
               id = fingerprint(store.key, 'memory/asset/${a.id}');
           final rid =
               (flags['manifest.$tag'] ?? flags['restored.$tag']) as String?;
+          if (rid != null && hidden.contains('r:$rid')) hidden.add('a:$id');
           final local = 'local-$tag';
           final tags = labels[rid]?.tags ?? labels[local]?.tags ?? {};
           if (tags.any({'ảnh_màn_hình', 'tài_liệu'}.contains)) continue;

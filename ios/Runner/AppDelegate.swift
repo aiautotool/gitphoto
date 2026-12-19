@@ -18,7 +18,7 @@ import workmanager_apple
   private var tappedMemory: String?
   private let reminderID = "kcv.memory.daily"
   override func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
-    if response.notification.request.identifier == reminderID {
+    if response.notification.request.identifier.hasPrefix(reminderID + ".") {
       tappedMemory = response.notification.request.content.userInfo["token"] as? String
       memoryChannel?.invokeMethod("tap", arguments: nil)
       completionHandler()
@@ -34,7 +34,7 @@ import workmanager_apple
     channel.setMethodCallHandler { [weak self] call, reply in
       guard let self else { reply(nil); return }
       switch call.method {
-      case "render": self.movie.render(call, reply:reply, picker:self.keyFiles)
+      case "render": self.movie.render(call, reply:reply, picker:self.keyFiles, channel:self.memoryChannel)
       case "abort": self.movie.cancel();reply(true)
       case "tap":
         reply(self.tappedMemory)
@@ -44,12 +44,13 @@ import workmanager_apple
           DispatchQueue.main.async { reply(allowed) }
         }
       case "cancel":
-        center.removePendingNotificationRequests(withIdentifiers:[self.reminderID])
-        center.removeDeliveredNotifications(withIdentifiers:[self.reminderID])
+        let ids = (0..<7).map { self.reminderID + "." + String($0) }
+        center.removePendingNotificationRequests(withIdentifiers:ids)
+        center.removeDeliveredNotifications(withIdentifiers:ids)
         reply(true)
       case "schedule":
         guard let data = call.arguments as? [String:Any], let token = data["token"] as? String,
-              let hour = data["hour"] as? Int, (9..<20).contains(hour),
+              let slot = data["slot"] as? Int, (0..<7).contains(slot), let hour = data["hour"] as? Int, (9..<20).contains(hour),
               let year = data["year"] as? Int, let month = data["month"] as? Int, let day = data["day"] as? Int else {reply(false); return}
         let content = UNMutableNotificationContent()
         content.title = "KCT Vault"
@@ -58,7 +59,7 @@ import workmanager_apple
         let parts = DateComponents(year:year,month:month,day:day,hour:hour,minute:0)
         let trigger = UNCalendarNotificationTrigger(dateMatching:parts,repeats:false)
         guard trigger.nextTriggerDate() != nil else { reply(false); return }
-        center.add(UNNotificationRequest(identifier:self.reminderID,content:content,trigger:trigger)) { error in
+        center.add(UNNotificationRequest(identifier:self.reminderID + "." + String(slot),content:content,trigger:trigger)) { error in
           DispatchQueue.main.async {reply(error == nil)}
         }
       default: reply(FlutterMethodNotImplemented)
@@ -332,6 +333,12 @@ import workmanager_apple
     }
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KCVPhotoSafety") else { return }
     installMemories(registrar)
+    if ProcessInfo.processInfo.environment["KCV_MOVIE_CHECK"] == "1",
+       let image = try? Data(contentsOf:Bundle.main.bundleURL.appendingPathComponent("KCTVault60x60@2x.png")) {
+      // Codec self-test only. Never read Photos or open the Files picker.
+      let raw = FlutterStandardTypedData(bytes:image)
+      movie.render(FlutterMethodCall(methodName:"render",arguments:["seconds":2,"images":[raw,raw]]),reply:{ _ in },picker:keyFiles,channel:nil,smoke:true)
+    }
     FlutterMethodChannel(name: "kcv/takeout", binaryMessenger: registrar.messenger())
       .setMethodCallHandler(takeout.handle)
     FlutterMethodChannel(name: "kcv/keys", binaryMessenger: registrar.messenger())
@@ -636,12 +643,14 @@ private final class MemoryMovie {
     lock.lock(); defer {lock.unlock()}
     if aborted { throw CocoaError(.userCancelled) }
   }
-  func render(_ call: FlutterMethodCall, reply: @escaping FlutterResult, picker: KeyDocuments) {
+  func render(_ call: FlutterMethodCall, reply: @escaping FlutterResult, picker: KeyDocuments, channel:FlutterMethodChannel?, smoke:Bool = false) {
     guard !busy, let args = call.arguments as? [String:Any],
       let images = args["images"] as? [FlutterStandardTypedData], (1...30).contains(images.count),
       let seconds = args["seconds"] as? Int, (2...5).contains(seconds) else { reply(false); return }
-    let portrait = args["wide"] as? Bool != true
-    let width = portrait ? 720 : 1280, height = portrait ? 1280 : 720
+    let formats = ["9:16":(720,1280),"16:9":(1280,720),"1:1":(720,720),"4:5":(720,900)]
+    let (width,height) = formats[args["format"] as? String ?? ""] ?? (720,1280)
+    let title = String((args["title"] as? String ?? "").prefix(80))
+    let dates = args["dates"] as? [String] ?? []
     busy = true
     lock.lock(); aborted = false; lock.unlock()
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("kcv-movie-" + UUID().uuidString)
@@ -696,11 +705,19 @@ private final class MemoryMovie {
                 let alpha = previous == nil ? 1 : min(1,CGFloat(tick)/10)
                 if alpha<1,let old = previous {draw(old,1-alpha)}
                 draw(image,alpha)
+                let caption = (index == 0 ? title + "\n" : "") + (index < dates.count ? dates[index] : "")
+                let style = NSMutableParagraphStyle()
+                style.alignment = .center
+                let shadow = NSShadow()
+                shadow.shadowColor = UIColor.black;shadow.shadowBlurRadius = 5
+                (caption as NSString).draw(in:CGRect(x:24,y:h-116,width:w-48,height:108),withAttributes:[.foregroundColor:UIColor.white,.font:UIFont.systemFont(ofSize:24,weight:.semibold),.paragraphStyle:style,.shadow:shadow])
               }
               let time = CMTime(value:Int64(index*seconds*fps+tick),timescale:Int32(fps))
               guard adapter.append(frame,withPresentationTime:time) else {throw CocoaError(.fileWriteUnknown)}
             }
           }
+          let doneFrames = Double(index+1)/Double(images.count)
+          DispatchQueue.main.async {channel?.invokeMethod("renderProgress",arguments:doneFrames)}
           previous = image
         }
         input.markAsFinished()
@@ -708,6 +725,17 @@ private final class MemoryMovie {
         writer.finishWriting {done.signal()}
         guard done.wait(timeout:.now()+60) == .success,writer.status == .completed else {throw CocoaError(.fileWriteUnknown)}
         try self.check()
+        if smoke {
+          let asset = AVURLAsset(url:url)
+          let decoder = AVAssetImageGenerator(asset:asset)
+          let sample = try decoder.copyCGImage(at:CMTime(seconds:1,preferredTimescale:24),actualTime:nil)
+          let stamp = "MP4 decoded " + String(sample.width) + "x" + String(sample.height) + " " + String(CMTimeGetSeconds(asset.duration)) + "s"
+          let log = fm.urls(for:.cachesDirectory,in:.userDomainMask).first!.appendingPathComponent("kcv-render-check.txt")
+          try stamp.write(to:log,atomically:true,encoding:.utf8)
+          try? fm.removeItem(at:folder)
+          DispatchQueue.main.async {reply(true)}
+          return
+        }
         DispatchQueue.main.async {
           guard UIApplication.shared.applicationState == .active, (try? self.check()) != nil else {try? fm.removeItem(at:folder);reply(false);return}
           picker.exportMovie(url,reply:reply)

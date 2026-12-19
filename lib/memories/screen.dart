@@ -1,3 +1,4 @@
+import '../sync.dart' show libraryChanged;
 import 'transfer.dart';
 import 'dart:async';
 import 'dart:io';
@@ -17,12 +18,49 @@ class MemoryShelf extends StatefulWidget {
   final bool visible;
   const MemoryShelf({super.key, required this.backup, required this.visible});
   @override
-  State<MemoryShelf> createState() => _MemoryShelfState();
+  State<MemoryShelf> createState() => MemoryShelfState();
 }
 
-class _MemoryShelfState extends State<MemoryShelf> with WidgetsBindingObserver {
+class MemoryShelfState extends State<MemoryShelf> with WidgetsBindingObserver {
   MemoryLibrary? model;
-  Timer? timer;
+  Timer? timer, midnight;
+  void open() {
+    final m = model;
+    if (m != null && m.ready) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => MemoryHome(m, widget.backup)),
+      );
+    }
+  }
+
+  void changed() {
+    if (!mounted) return;
+    timer?.cancel();
+    timer = Timer(const Duration(milliseconds: 500), () {
+      if (mounted &&
+          active &&
+          !locked.value &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        start();
+      }
+    });
+  }
+
+  void dayTimer() {
+    midnight?.cancel();
+    final now = DateTime.now();
+    midnight = Timer(
+      DateTime(now.year, now.month, now.day + 1).difference(now),
+      () {
+        if (mounted) {
+          changed();
+          dayTimer();
+        }
+      },
+    );
+  }
+
   String? error;
   bool active = true;
   int generation = 0;
@@ -31,8 +69,13 @@ class _MemoryShelfState extends State<MemoryShelf> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     locked.addListener(unlock);
+    libraryChanged.addListener(changed);
+    dayTimer();
     if (Platform.isIOS) {
       memoryChannel.setMethodCallHandler((call) async {
+        if (call.method == 'renderProgress') {
+          renderProgress.value = call.arguments as double;
+        }
         if (call.method == 'tap') await tap();
       });
     }
@@ -42,6 +85,7 @@ class _MemoryShelfState extends State<MemoryShelf> with WidgetsBindingObserver {
   void unlock() {
     if (!locked.value) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        changed();
         tap();
       });
     }
@@ -68,9 +112,14 @@ class _MemoryShelfState extends State<MemoryShelf> with WidgetsBindingObserver {
     try {
       final db = await currentStore();
       if (!mounted || g != generation) return;
-      if (model?.store.key == db.key) {
+      if (model?.store.key == db.key && model!.ready) {
+        if (error != null) setState(() => error = null);
         if (model!.enabled) await model!.scan();
       } else {
+        if (model != null && Platform.isIOS) {
+          await memoryChannel.invokeMethod("cancel");
+        }
+        if (!mounted || generation != g) return;
         model?.dispose();
         final m = MemoryLibrary(db);
         setState(() {
@@ -114,6 +163,8 @@ class _MemoryShelfState extends State<MemoryShelf> with WidgetsBindingObserver {
     generation++;
     timer?.cancel();
     locked.removeListener(unlock);
+    libraryChanged.removeListener(changed);
+    midnight?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     if (Platform.isIOS) memoryChannel.setMethodCallHandler(null);
     model?.dispose();
@@ -130,47 +181,55 @@ class _MemoryShelfState extends State<MemoryShelf> with WidgetsBindingObserver {
     if (m == null) return const SizedBox.shrink();
     return ListenableBuilder(
       listenable: m,
-      builder: (_, _) => Column(
-        children: [
-          SizedBox(
-            height: 40,
-            child: ListTile(
-              dense: true,
-              visualDensity: VisualDensity.compact,
-              leading: const Icon(Icons.auto_awesome_outlined, color: sea),
-              title: const Text(
-                'Kỷ niệm',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: !m.ready
-                  ? null
-                  : () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => MemoryHome(m, widget.backup),
+      builder: (_, _) => !m.showShelf
+          ? const SizedBox.shrink()
+          : Column(
+              children: [
+                SizedBox(
+                  height: 40,
+                  child: ListTile(
+                    dense: true,
+                    visualDensity: VisualDensity.compact,
+                    leading: const Icon(
+                      Icons.auto_awesome_outlined,
+                      color: sea,
+                    ),
+                    title: const Text(
+                      'Kỷ niệm',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
                       ),
                     ),
-            ),
-          ),
-          if (m.enabled &&
-              m.stories.isNotEmpty &&
-              MediaQuery.sizeOf(context).height > 630)
-            SizedBox(
-              height: 108,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-                itemCount: m.stories.take(8).length,
-                separatorBuilder: (_, _) => const SizedBox(width: 9),
-                itemBuilder: (_, i) => SizedBox(
-                  width: 162,
-                  child: MemoryCard(m, m.stories[i], widget.backup),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: !m.ready
+                        ? null
+                        : () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => MemoryHome(m, widget.backup),
+                            ),
+                          ),
+                  ),
                 ),
-              ),
+                if (m.enabled &&
+                    m.stories.isNotEmpty &&
+                    MediaQuery.sizeOf(context).height > 630)
+                  SizedBox(
+                    height: 108,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+                      itemCount: m.stories.take(8).length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 9),
+                      itemBuilder: (_, i) => SizedBox(
+                        width: 162,
+                        child: MemoryCard(m, m.stories[i], widget.backup),
+                      ),
+                    ),
+                  ),
+              ],
             ),
-        ],
-      ),
     );
   }
 }
@@ -319,7 +378,12 @@ class _MemoryHomeState extends State<MemoryHome> {
             if (m.enabled)
               IconButton(
                 tooltip: 'Làm mới',
-                onPressed: m.running ? null : m.scan,
+                onPressed: m.running
+                    ? null
+                    : () async {
+                        await m.scan();
+                        await scheduleMemory(m);
+                      },
                 icon: const Icon(Icons.refresh),
               ),
             IconButton(
@@ -480,6 +544,14 @@ class MemoryOptions extends StatelessWidget {
                 }
                 await change();
                 if (v) await m.scan();
+              },
+            ),
+            SwitchListTile.adaptive(
+              title: const Text('Hiện trong Thư viện'),
+              value: m.showShelf,
+              onChanged: (v) {
+                m.showShelf = v;
+                change();
               },
             ),
             if (m.enabled)
