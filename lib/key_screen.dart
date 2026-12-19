@@ -22,9 +22,8 @@ class KeyTile extends StatelessWidget {
   const KeyTile({super.key});
   @override
   Widget build(BuildContext context) => ListTile(
-    leading: const Icon(Icons.key_rounded, color: Colors.blue),
+    leading: const Icon(Icons.key_outlined),
     title: const Text('Khóa khôi phục'),
-    subtitle: const Text('Xuất, kiểm tra hoặc nhập tệp .kcvkey'),
     trailing: const Icon(Icons.chevron_right),
     onTap: () => Navigator.push(
       context,
@@ -245,11 +244,7 @@ class _KeyScreenState extends State<KeyScreen> {
             ),
             const SizedBox(height: 18),
             const Text(
-              'Tệp .kcvkey chứa khóa đã mã hóa bằng mật khẩu riêng. Không chứa ảnh, token hay mật khẩu GitHub.',
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Cất tệp ngoài iPhone, ví dụ trong iCloud Drive hoặc USB. Lưu mật khẩu ở nơi khác. Nếu mất khóa gốc và quên mật khẩu, bạn không thể giải mã bản sao.',
+              'Cất tệp khóa ngoài iPhone và giữ mật khẩu riêng. Mất khóa có thể khiến bạn không khôi phục được ảnh.',
               style: TextStyle(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 22),
@@ -317,10 +312,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (widget.exporting)
-            const Text(
-              'Dùng ít nhất 12 ký tự. Nên tạo mật khẩu dài, riêng biệt bằng trình quản lý mật khẩu.',
-            ),
+          if (widget.exporting) const Text('Tối thiểu 12 ký tự.'),
           field(pass, 'Mật khẩu tệp'),
           if (widget.exporting) field(repeat, 'Nhập lại mật khẩu'),
           if (error != null)

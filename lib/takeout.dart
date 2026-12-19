@@ -108,7 +108,7 @@ Future<void> importGoogle({
       if (!ids.contains(id)) ids.insert(0, id);
       await cache.saveIndex(ids);
     };
-    int added = 0, duplicate = 0, missing = 0, group = 0;
+    int oversized = 0, added = 0, duplicate = 0, missing = 0, group = 0;
     final previews = tree.keys.toSet();
     try {
       for (final entry in pending.entries) {
@@ -122,10 +122,10 @@ Future<void> importGoogle({
         if (path == null) throw const FileSystemException();
         try {
           await vault.guard();
-          final cursor = 'cursor.${entry.value}';
+          final cursor = 'cursor.priority2.${entry.value}';
           int index = once == null ? (await prefs.getInt(cursor) ?? 0) : 0;
           final offset = index;
-          await readTakeout(path, (item, total) async {
+          oversized += await readTakeout(path, (item, total) async {
             await vault.guard();
             report(
               'ZIP $group / ${pending.length} · Mục ${++index} / $total · $added mới · $duplicate trùng',
@@ -197,7 +197,7 @@ Future<void> importGoogle({
       }
       await cache.trim();
       report(
-        'Hoàn tất · $added mới · $duplicate trùng · $missing thiếu ảnh thu nhỏ',
+        'Hoàn tất · $added mới · $duplicate trùng · $missing thiếu ảnh thu nhỏ${oversized == 0 ? "" : " · Bỏ qua $oversized tệp vượt 1 GB"}',
       );
     } finally {
       await prefs.setInt('used.$repo', vault.used);
@@ -211,9 +211,7 @@ Future<void> importGoogle({
   } on PlatformException {
     report('Không đọc được nguồn. Mở Tệp, kiểm tra Drive hoặc chọn lại ZIP.');
   } on FormatException {
-    report(
-      'Kiểm tra ZIP Google Photos, dữ liệu hoặc giới hạn 1 GiB. Hãy thử lại.',
-    );
+    report('Kiểm tra ZIP Google Photos và dữ liệu bên trong. Hãy thử lại.');
   } catch (_) {
     report(
       'Nhập bị gián đoạn. Kiểm tra mạng, dung lượng trống và tệp ZIP rồi thử lại.',

@@ -19,8 +19,7 @@ class _FreeSpaceState extends State<FreeSpace> {
   int total = 0, checked = 0, bytes = 0, skipped = 0, unverified = 0;
   final ready = <String, String>{};
   bool busy = false, cancel = false, deleting = false;
-  String message =
-      'Chỉ kiểm tra các mục đã sao lưu vào kho đang chọn. Quá trình đối chiếu tải lại dữ liệu từ GitHub, nên dùng Wi-Fi.';
+  String message = 'Nên dùng Wi-Fi để xác minh bản sao.';
   void guard() {
     if (!mounted ||
         cancel ||
@@ -278,12 +277,10 @@ class _FreeSpaceState extends State<FreeSpace> {
             ),
           const SizedBox(height: 16),
           if (widget.audit)
-            const Text(
-              'Chỉ đọc. Kiểm tra tất cả bản gốc còn trong danh mục, kể cả mục không còn trên iPhone. Giữ app mở và dùng Wi-Fi.',
-            )
+            const Text('Giữ app mở khi kiểm tra kho.')
           else
             const Text(
-              'Không xóa tự động. Giữ lại mục có chỉnh sửa, ảnh chụp liên tiếp và tài nguyên chưa hỗ trợ. Dung lượng thực tế giải phóng có thể thấp hơn khi iPhone tối ưu bộ nhớ.',
+              'Giữ lại ảnh đã chỉnh sửa, ảnh liên tiếp và mục chưa hỗ trợ.',
             ),
         ],
       ),

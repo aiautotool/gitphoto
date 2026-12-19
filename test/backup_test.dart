@@ -12,6 +12,38 @@ import 'package:kct_vault/github.dart';
 import 'package:kct_vault/kcv.dart';
 
 void main() {
+  test('1 GB per original, independent of total repository bytes', () async {
+    expect(exceedsUploadLimit(1000000000), isFalse);
+    expect(exceedsUploadLimit(1000000001), isTrue);
+    expect(maxRestoreBytes, greaterThanOrEqualTo(1073741824));
+    final dir = await Directory.systemTemp.createTemp();
+    addTearDown(() => dir.delete(recursive: true));
+    final oversized = File('${dir.path}/large.mov');
+    final handle = await oversized.open(mode: FileMode.write);
+    await handle.truncate(1000000001);
+    await handle.close();
+    final git = GitHub(
+      'o/r',
+      'test',
+      MockClient((_) async => fail('no network expected')),
+    );
+    final vault = Archive(
+      git,
+      base64Url.encode(randomBytes(32)),
+      () async => true,
+    );
+    await expectLater(
+      vault.resource(oversized, 'large.mov'),
+      throwsA(
+        isA<FileSystemException>().having(
+          (e) => e.message,
+          'limit',
+          'over-limit',
+        ),
+      ),
+    );
+  });
+
   test('cloud catalog ignores unrelated files and malformed paths', () {
     const id = 'ab000000000000000000000000000000';
     expect(
@@ -161,7 +193,7 @@ void main() {
         final path = r.url.path;
         if (path == '/repos/o/r') {
           return http.Response(
-            '{"id":123,"size":1,"private":true,"visibility":"private","full_name":"o/r","permissions":{"push":true,"pull":true}}',
+            '{"id":123,"size":2097152,"private":true,"visibility":"private","full_name":"o/r","permissions":{"push":true,"pull":true}}',
             200,
           );
         }
@@ -179,6 +211,7 @@ void main() {
     final key = base64Url.encode(randomBytes(32));
     final archive = Archive(git, key, () async => enabled);
     await archive.verifyRoot(create: true);
+    expect(archive.used, greaterThan(maxUploadBytes));
     await expectLater(
       Archive(
         git,

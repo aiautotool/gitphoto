@@ -1,3 +1,7 @@
+import 'vault_settings.dart';
+import 'vault_design.dart';
+import 'vault_storage.dart';
+import 'queue_view.dart';
 import 'smart_jobs.dart';
 import 'takeout.dart';
 import 'takeout_screen.dart';
@@ -18,8 +22,14 @@ import 'kcv.dart';
 import 'sync.dart';
 
 class BackupPanel extends StatefulWidget {
-  final VoidCallback onSetup;
-  const BackupPanel({super.key, required this.onSetup});
+  final VoidCallback onSetup, showBackup;
+  final bool visible;
+  const BackupPanel({
+    super.key,
+    required this.onSetup,
+    required this.visible,
+    required this.showBackup,
+  });
   @override
   State<BackupPanel> createState() => _BackupPanelState();
 }
@@ -35,7 +45,7 @@ class _BackupPanelState extends State<BackupPanel> with WidgetsBindingObserver {
   Timer? timer;
   int attempt = 0;
   String stage = 'Đọc phiên đã lưu';
-  bool connected = false, wifi = true, power = false;
+  bool connected = false, power = false;
   String bgInfo = '';
   Future<void> readBackground() async {
     if (!enabled || !Platform.isIOS) return;
@@ -72,7 +82,7 @@ class _BackupPanelState extends State<BackupPanel> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     run(() async {
-      wifi = await prefs.getBool('bgWifi') ?? true;
+      wifiOnly.value = await prefs.getBool('bgWifi') ?? true;
       power = await prefs.getBool('bgPower') ?? false;
       user = await store.read(key: 'login');
       final config = await store.read(key: 'auto');
@@ -411,6 +421,7 @@ class _BackupPanelState extends State<BackupPanel> with WidgetsBindingObserver {
     await store.delete(key: 'login');
     await store.delete(key: 'selected');
     googleStatus.value = '';
+    failedTags.clear();
     progress.value = ('', CloudState.unknown);
     libraryChanged.value++;
     user = null;
@@ -425,17 +436,44 @@ class _BackupPanelState extends State<BackupPanel> with WidgetsBindingObserver {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 30),
       children: [
+        if (enabled && widget.visible)
+          QueueSummary(
+            key: ValueKey(repo),
+            retry: action ? null : sync,
+            pause: busy ? null : () => run(pause),
+          ),
+        if (repo != null && widget.visible)
+          GroupBox([
+            StorageSummary(key: ValueKey((repo, working)), repo: repo!),
+            if (Platform.isIOS)
+              entry(
+                Icons.restore,
+                'Khôi phục Vault',
+                () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => RestoreHub(showBackup: widget.showBackup),
+                  ),
+                ),
+              ),
+          ]),
         Card(
+          color: Theme.of(context).colorScheme.surface,
+          elevation: 0,
+          margin: const EdgeInsets.only(bottom: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
+          ),
           child: Padding(
             padding: const EdgeInsets.all(20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(
-                  Icons.cloud_done_outlined,
-                  size: 40,
-                  color: Color(0xff007aff),
-                ),
+                if (!enabled)
+                  const Icon(Icons.cloud_done_outlined, size: 40, color: sea),
                 const SizedBox(height: 12),
                 Text(
                   user == null
@@ -450,7 +488,7 @@ class _BackupPanelState extends State<BackupPanel> with WidgetsBindingObserver {
                 const SizedBox(height: 8),
                 if (user == null) ...[
                   const Text(
-                    'Đăng nhập trên GitHub rồi quay lại đây. Mã một lần sẽ được sao chép để bạn dán. Quyền repo cho phép truy cập cả các kho khác. KCT Vault chỉ sao lưu vào kho riêng bạn chọn.',
+                    'Dán mã đã sao chép trên GitHub. Quyền repo có thể cho phép truy cập các kho khác.',
                   ),
                   if (code != null) ...[
                     SelectableText(
@@ -513,18 +551,19 @@ class _BackupPanelState extends State<BackupPanel> with WidgetsBindingObserver {
                         text.isEmpty ? const SizedBox.shrink() : Text(text),
                   ),
                   const SizedBox(height: 10),
-                  const Text(
-                    'Ảnh và video · AES-256-GCM\nTự động khi mở ứng dụng và khi iOS cho chạy nền. Tạm dừng ở 1 GiB.',
-                  ),
                   if (Platform.isIOS) ...[
-                    SwitchListTile.adaptive(
-                      title: const Text('Chỉ chạy nền khi có Wi-Fi'),
-                      value: wifi,
-                      onChanged: (v) async {
-                        await prefs.setBool('bgWifi', v);
-                        if (mounted) setState(() => wifi = v);
-                        await readBackground();
-                      },
+                    ValueListenableBuilder<bool>(
+                      valueListenable: wifiOnly,
+                      builder: (_, wifi, _) => SwitchListTile.adaptive(
+                        title: const Text('Chỉ chạy nền khi có Wi-Fi'),
+                        activeTrackColor: sea,
+                        value: wifi,
+                        onChanged: (v) async {
+                          await prefs.setBool('bgWifi', v);
+                          wifiOnly.value = v;
+                          await readBackground();
+                        },
+                      ),
                     ),
                     SwitchListTile.adaptive(
                       title: const Text('Chỉ chạy nền khi cắm sạc'),
@@ -548,21 +587,9 @@ class _BackupPanelState extends State<BackupPanel> with WidgetsBindingObserver {
                       },
                     ),
                     const Text(
-                      'iOS quyết định thời điểm chạy nền. Khi mở ứng dụng, đồng bộ có thể dùng dữ liệu di động.',
+                      'Khi mở app, sao lưu có thể dùng dữ liệu di động.',
                     ),
                   ],
-                  Wrap(
-                    children: [
-                      TextButton(
-                        onPressed: action ? null : sync,
-                        child: const Text('Đồng bộ ngay'),
-                      ),
-                      TextButton(
-                        onPressed: busy ? null : () => run(pause),
-                        child: const Text('Tạm dừng'),
-                      ),
-                    ],
-                  ),
                 ],
               ],
             ),
@@ -574,13 +601,7 @@ class _BackupPanelState extends State<BackupPanel> with WidgetsBindingObserver {
             builder: (_, message, child) => ListTile(
               leading: const Icon(Icons.photo_library_outlined),
               title: const Text('Google Photos'),
-              subtitle: Text(
-                !enabled
-                    ? 'Hướng dẫn nhập từ Takeout'
-                    : message.isEmpty
-                    ? 'Liên kết thư mục hoặc nhập ZIP'
-                    : message,
-              ),
+              subtitle: message.isEmpty ? null : Text(message),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.push(
                 context,
@@ -593,9 +614,6 @@ class _BackupPanelState extends State<BackupPanel> with WidgetsBindingObserver {
           ListTile(
             leading: const Icon(Icons.verified_user_outlined),
             title: const Text('Kiểm tra kho GitHub'),
-            subtitle: const Text(
-              'Giải mã và xác minh từng bản gốc, không xóa ảnh',
-            ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.push(
               context,

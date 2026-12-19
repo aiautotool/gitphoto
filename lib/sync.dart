@@ -1,3 +1,4 @@
+import 'device_plan.dart';
 import 'smart_store.dart';
 import 'smart_jobs.dart';
 import 'takeout.dart';
@@ -199,7 +200,7 @@ Future<bool> syncLibrary(
       return true;
     }
     final album = all.first;
-    final total = await album.assetCountAsync;
+    report('Đang lập danh sách ưu tiên theo ngày và dung lượng…');
     vault.cacheCatalog = (id, blob) async {
       final cache = await PreviewCache.open(identity, key);
       await cache.write('m-$id.bin', blob);
@@ -211,114 +212,124 @@ Future<bool> syncLibrary(
     int repairs = 0, jobs = 0;
     final autoAi = await prefs.getBool(optInKey(key)) == true;
     final previous = await prefs.getAll();
-    for (int page = 0; ; page++) {
-      final items = await album.getAssetListPaged(page: page, size: 80);
-      for (final a in items) {
-        final tag = assetTag(key, a);
-        if (previous[tag] == true) {
-          count++;
-          final oldId = previous['manifest.$tag'];
-          if (autoAi &&
-              oldId is String &&
-              jobs < (background ? 1 : 5) &&
-              previous['ai1.$tag'] != true &&
-              (previous['tries.$tag'] as int? ?? 0) < 3) {
-            await vault.guard();
-            jobs++;
-            final result = await beforeUpload(key, () => localThumb(a));
-            if (result?['state'] == 'AI_DONE') {
-              await indexBackup(vault, oldId, result, local: tag);
-              await prefs.setBool('ai1.$tag', true);
-            } else if (result != null &&
-                (await visionStatus())?['paused'] == false) {
-              await prefs.setInt(
-                'tries.$tag',
-                (previous['tries.$tag'] as int? ?? 0) + 1,
-              );
-            }
-          }
-          if (repairs < (background ? 1 : 10) &&
-              previous['thumb.$tag'] != true) {
-            await vault.guard();
-            try {
-              tree ??= await git.tree();
-              final known = await prefs.getString('manifest.$tag');
-              if (known == null &&
-                  (!await a.isLocallyAvailable(isOrigin: true) ||
-                      (a.isLivePhoto &&
-                          !await a.isLocallyAvailable(
-                            isOrigin: true,
-                            withSubtype: true,
-                          )))) {
-                continue;
-              }
-              final id = known ?? await processAsset(_LocalDigest(vault), a);
-              if (!tree.containsKey(catalogPath(id).substring(10))) {
-                continue;
-              }
-              await prefs.setString('manifest.$tag', id);
-              if (tree.containsKey(previewPath(id).substring(10))) {
-                await prefs.setBool('thumb.$tag', true);
-              } else {
-                repairs++;
-                report('Đang bổ sung ảnh thu nhỏ · $repairs');
-                await savePreview(vault, a, id, tag);
-                await prefs.setInt('used.$identity', vault.used);
-              }
-            } on GitFailure {
-              rethrow;
-            } catch (_) {
-              continue;
-            }
-          }
-          continue;
-        }
+    final plan = await DevicePlan.scan(
+      album,
+      (a) => assetTag(key, a),
+      previous,
+      guard: vault.guard,
+      stopped: () => false,
+    );
+    final total = plan.total;
+    count = plan.saved.length;
+    await for (final item in plan.ordered(
+      stopped: () => false,
+      guard: vault.guard,
+    )) {
+      final a = item.asset, tag = item.tag;
+      await vault.guard();
+      report(
+        'Đã xác minh $count / $total · Đang sao lưu ${a.type == AssetType.video ? "video" : "ảnh"}',
+      );
+      try {
+        failedTags.remove(tag);
+        progress.value = (tag, CloudState.uploading);
+        final analysis = await beforeUpload(key, () => localThumb(a));
         await vault.guard();
-        report(
-          'Đã xác minh $count / $total · Đang sao lưu ${a.type == AssetType.video ? "video" : "ảnh"}${vault.used >= 800 * 1024 * 1024 ? " · Kho gần đầy" : ""}',
-        );
-        try {
-          progress.value = (tag, CloudState.uploading);
-          final analysis = await beforeUpload(key, () => localThumb(a));
-          await vault.guard();
-          final manifestId = await processAsset(vault, a);
-          await indexBackup(vault, manifestId, analysis, local: tag);
-          if (analysis?['state'] == 'AI_DONE') {
-            await prefs.setBool('ai1.$tag', true);
-          }
-          await prefs.setString('manifest.$tag', manifestId);
-          await prefs.setBool(tag, true);
-          progress.value = (tag, CloudState.saved);
-          count++;
+        final manifestId = await processAsset(vault, a);
+        await indexBackup(vault, manifestId, analysis, local: tag);
+        if (analysis?['state'] == 'AI_DONE') {
+          await prefs.setBool('ai1.$tag', true);
+        }
+        await prefs.setString('manifest.$tag', manifestId);
+        await prefs.setBool(tag, true);
+        progress.value = (tag, CloudState.saved);
+        count++;
 
-          try {
-            await savePreview(vault, a, manifestId, tag);
-            if (analysis != null) await flushSmart(vault);
-          } on GitFailure {
-            rethrow;
-          } catch (_) {
-            /* Optional preview. Originals are independently verified. */
-          }
-        } on FileSystemException {
-          progress.value = (tag, CloudState.failed);
-          failed++;
-        } catch (_) {
-          if (await prefs.getBool(tag) != true) {
-            progress.value = (tag, CloudState.failed);
-          }
+        try {
+          await savePreview(vault, a, manifestId, tag);
+          if (analysis != null) await flushSmart(vault);
+        } on GitFailure {
           rethrow;
-        } finally {
-          await prefs.setInt('used.$identity', vault.used);
+        } catch (_) {
+          /* Optional preview. Originals are independently verified. */
+        }
+      } on FileSystemException {
+        failedTags.add(tag);
+        progress.value = (tag, CloudState.failed);
+        failed++;
+      } catch (_) {
+        if (await prefs.getBool(tag) != true) {
+          failedTags.add(tag);
+          progress.value = (tag, CloudState.failed);
+        }
+        rethrow;
+      } finally {
+        await prefs.setInt('used.$identity', vault.used);
+      }
+    }
+    // Optional maintenance follows original uploads.
+    for (final entry in plan.saved.entries) {
+      final a = entry.value, tag = entry.key;
+      final oldId = previous['manifest.$tag'];
+      if (autoAi &&
+          oldId is String &&
+          jobs < (background ? 1 : 5) &&
+          previous['ai1.$tag'] != true &&
+          (previous['tries.$tag'] as int? ?? 0) < 3) {
+        await vault.guard();
+        jobs++;
+        final result = await beforeUpload(key, () => localThumb(a));
+        if (result?['state'] == 'AI_DONE') {
+          await indexBackup(vault, oldId, result, local: tag);
+          await prefs.setBool('ai1.$tag', true);
+        } else if (result != null &&
+            (await visionStatus())?['paused'] == false) {
+          await prefs.setInt(
+            'tries.$tag',
+            (previous['tries.$tag'] as int? ?? 0) + 1,
+          );
         }
       }
-      if (items.length < 80) break;
+      if (repairs < (background ? 1 : 10) && previous['thumb.$tag'] != true) {
+        await vault.guard();
+        try {
+          tree ??= await git.tree();
+          final known = await prefs.getString('manifest.$tag');
+          if (known == null &&
+              (!await a.isLocallyAvailable(isOrigin: true) ||
+                  (a.isLivePhoto &&
+                      !await a.isLocallyAvailable(
+                        isOrigin: true,
+                        withSubtype: true,
+                      )))) {
+            continue;
+          }
+          final id = known ?? await processAsset(_LocalDigest(vault), a);
+          if (!tree.containsKey(catalogPath(id).substring(10))) {
+            continue;
+          }
+          await prefs.setString('manifest.$tag', id);
+          if (tree.containsKey(previewPath(id).substring(10))) {
+            await prefs.setBool('thumb.$tag', true);
+          } else {
+            repairs++;
+            report('Đang bổ sung ảnh thu nhỏ · $repairs');
+            await savePreview(vault, a, id, tag);
+            await prefs.setInt('used.$identity', vault.used);
+          }
+        } on GitFailure {
+          rethrow;
+        } catch (_) {
+          continue;
+        }
+      }
     }
     if (jobs > 0) {
       await flushSmart(vault);
       await prefs.setInt('used.$identity', vault.used);
     }
     report(
-      'Đã xác minh $count / $total mục${failed == 0 ? "" : " · $failed mục chưa đọc được hoặc quá lớn"}',
+      'Đã xác minh $count / $total mục${failed == 0 ? "" : " · $failed mục chưa đọc được hoặc vượt 1 GB/tệp"}',
     );
     return failed == 0;
   } on GitFailure catch (e) {
@@ -337,6 +348,7 @@ Future<bool> syncLibrary(
 
 enum CloudState { unknown, pending, uploading, saved, failed }
 
+final failedTags = <String>{};
 final progress = ValueNotifier<(String, CloudState)>(('', CloudState.unknown));
 final libraryChanged = ValueNotifier<int>(0);
 String assetTag(String key, AssetEntity a) => fingerprint(

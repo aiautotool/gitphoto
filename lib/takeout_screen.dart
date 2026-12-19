@@ -187,10 +187,9 @@ class _TakeoutScreenState extends State<TakeoutScreen> {
             ),
           ),
           ExpansionTile(
-            initiallyExpanded: !linked,
+            initiallyExpanded: false,
             tilePadding: EdgeInsets.zero,
             title: const Text('Hướng dẫn thiết lập'),
-            subtitle: const Text('Đánh dấu từng bước sau khi hoàn thành'),
             children: [
               step(0, 'Mở Takeout, đăng nhập đúng tài khoản Google.'),
               OutlinedButton.icon(
@@ -247,11 +246,11 @@ class _TakeoutScreenState extends State<TakeoutScreen> {
             ),
           const Divider(),
           const Text(
-            'Nên dùng Wi-Fi. Giữ app mở nếu nhập ZIP một lần. Cần đủ chỗ tạm cho một ZIP và một ảnh hoặc video. Kho hiện giới hạn 1 GiB. Không xóa tệp nguồn hay lưu vào Photos.',
+            'Giữ app mở khi nhập ZIP một lần. Tối đa 1 GB mỗi ảnh hoặc video.',
           ),
           const SizedBox(height: 12),
           const Text(
-            'App kiểm tra thư mục khi mở và khi iOS cấp thời gian xử lý nền. Tệp ZIP trên Drive chưa được KCT Vault mã hóa. Giữ thư mục riêng tư và gia hạn lịch Takeout sau một năm.',
+            'ZIP trên Drive chưa được mã hóa. Hãy giữ thư mục riêng tư.',
           ),
         ],
       ),

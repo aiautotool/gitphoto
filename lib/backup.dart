@@ -80,7 +80,7 @@ class Archive {
   Future<void> put(String id, String path, Uint8List plain) async {
     await guard();
     await git.check(!readOnly);
-    final apiSize = (git.size ?? (cap ~/ 1024)) * 1024;
+    final apiSize = (git.size ?? 0) * 1024;
     if (apiSize > used) used = apiSize;
     var remote = await readMaybe(git, path);
     final secret = key;
@@ -90,9 +90,6 @@ class Archive {
           'Thiếu dữ liệu trên GitHub. Giữ nguyên bản trên máy.',
           404,
         );
-      }
-      if (used + plain.length + 44 > cap) {
-        throw GitFailure('Tạm dừng ở ngưỡng thử nghiệm 1 GiB.');
       }
       final encoded = await Isolate.run(
         () => SealedUpload.create(Kcv(id, secret), plain),
@@ -119,7 +116,9 @@ class Archive {
   Future<Map> resource(File file, String name) async {
     final size = await file.length();
     if (size == 0) throw const FileSystemException();
-    if (size > cap) throw const FileSystemException('over-limit');
+    if (readOnly ? size > maxRestoreBytes : exceedsUploadLimit(size)) {
+      throw const FileSystemException('over-limit');
+    }
     final reader = await file.open();
     final parts = <String>[];
     try {
@@ -182,7 +181,7 @@ class Archive {
     final length = resource['size'] as int;
     final parts = resource['parts'] as List;
     if (length <= 0 ||
-        length > cap ||
+        length > maxRestoreBytes ||
         parts.length != (length + limit - 1) ~/ limit) {
       throw FormatException();
     }

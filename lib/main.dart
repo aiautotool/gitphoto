@@ -11,17 +11,29 @@ import 'kcv.dart';
 
 void main() => runApp(
   MaterialApp(
+    builder: protectApp,
     debugShowCheckedModeBanner: false,
     title: 'KCT Vault',
     theme: ThemeData(
-      colorSchemeSeed: const Color(0xff00685d),
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff00878b))
+          .copyWith(
+            surface: Colors.white,
+            onSurface: const Color(0xff091530),
+            primary: const Color(0xff008388),
+            outlineVariant: const Color(0xffdce3ea),
+          ),
+      scaffoldBackgroundColor: Colors.white,
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+      ),
       inputDecorationTheme: const InputDecorationTheme(
         border: OutlineInputBorder(),
       ),
     ),
     darkTheme: ThemeData(
       brightness: Brightness.dark,
-      colorSchemeSeed: Colors.blue,
+      colorSchemeSeed: const Color(0xff00878b),
     ),
     home: gallery((file) => Vault(initial: file)),
   ),

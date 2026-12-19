@@ -1,5 +1,9 @@
+export 'vault_lock.dart' show protectApp;
+import 'vault_design.dart';
+import 'vault_settings.dart';
+import 'album_card.dart';
 import 'smart_screen.dart';
-import 'key_screen.dart';
+
 import 'remote_library.dart';
 import 'cloud_status.dart';
 import 'sync.dart';
@@ -141,6 +145,32 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
         bottom: false,
         child: Column(
           children: [
+            if (tab != 0)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 6, 12, 2),
+                child: Row(
+                  children: [
+                    Expanded(child: Brand(section: tab == 2 ? '' : 'Quản lý')),
+                    if (tab == 2)
+                      const Row(
+                        children: [
+                          Icon(Icons.lock_outline, size: 16),
+                          SizedBox(width: 4),
+                          Text(
+                            'Mã hóa đầu cuối',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ],
+                      )
+                    else if (tab == 1)
+                      IconButton(
+                        tooltip: 'Cài đặt',
+                        onPressed: () => setState(() => tab = 3),
+                        icon: const Icon(Icons.settings_outlined),
+                      ),
+                  ],
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 8, 10, 8),
               child: Row(
@@ -155,6 +185,17 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
+                  if (tab == 1)
+                    IconButton(
+                      tooltip: 'Tìm ảnh',
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => SmartScreen(showBackup: showBackup),
+                        ),
+                      ),
+                      icon: const Icon(Icons.search, color: teal),
+                    ),
                   if (tab < 2)
                     IconButton(
                       tooltip: tab == 1
@@ -254,151 +295,141 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
                       album: root,
                       showBackup: showBackup,
                     ),
-                  if (root == null)
-                    const SizedBox.shrink()
-                  else
-                    GridView.builder(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      gridDelegate:
-                          const SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 230,
-                            mainAxisExtent: 226,
-                            crossAxisSpacing: 14,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: root == null
+                            ? empty
+                            : GridView.builder(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  2,
+                                  16,
+                                  18,
+                                ),
+                                gridDelegate:
+                                    const SliverGridDelegateWithMaxCrossAxisExtent(
+                                      maxCrossAxisExtent: 250,
+                                      childAspectRatio: .69,
+                                      crossAxisSpacing: 12,
+                                      mainAxisSpacing: 16,
+                                    ),
+                                itemCount: albums.length,
+                                itemBuilder: (_, i) {
+                                  final a = albums[i];
+                                  final name = a.isAll ? 'Tất cả ảnh' : a.name;
+                                  return AlbumCard(
+                                    title: name,
+                                    icon: a.isAll
+                                        ? Icons.photo_library_outlined
+                                        : Icons.folder_outlined,
+                                    open: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => Scaffold(
+                                          appBar: AppBar(title: Text(name)),
+                                          body: SafeArea(
+                                            child: Grid(
+                                              album: a,
+                                              showBackup: showBackup,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    cover: FutureBuilder(
+                                      future: a.getAssetListPaged(
+                                        page: 0,
+                                        size: 1,
+                                      ),
+                                      builder: (_, s) {
+                                        final cover = s.data?.firstOrNull;
+                                        return cover == null
+                                            ? const ColoredBox(
+                                                color: Color(0x16008c95),
+                                                child: Icon(
+                                                  Icons.folder_outlined,
+                                                ),
+                                              )
+                                            : Thumb(
+                                                asset: cover,
+                                                key: ValueKey(cover.id),
+                                              );
+                                      },
+                                    ),
+                                    count: FutureBuilder(
+                                      future: a.assetCountAsync,
+                                      builder: (_, s) =>
+                                          Text('${s.data ?? "…"} mục'),
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: teal,
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size.fromHeight(48),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(15),
+                            ),
                           ),
-                      itemCount: albums.length,
-                      itemBuilder: (_, i) {
-                        final a = albums[i];
-                        final name = a.isAll ? 'Tất cả ảnh' : a.name;
-                        return InkWell(
-                          onTap: () => Navigator.push(
+                          onPressed: () => Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (_) => Scaffold(
-                                appBar: AppBar(title: Text(name)),
-                                body: SafeArea(
-                                  child: Grid(album: a, showBackup: showBackup),
-                                ),
+                              builder: (_) => SmartScreen(
+                                showBackup: showBackup,
+                                creating: true,
                               ),
                             ),
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              SizedBox(
-                                height: 164,
-                                width: double.infinity,
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(14),
-                                  child: FutureBuilder(
-                                    future: a.getAssetListPaged(
-                                      page: 0,
-                                      size: 1,
-                                    ),
-                                    builder: (_, s) {
-                                      final cover = s.data?.firstOrNull;
-                                      return cover == null
-                                          ? const ColoredBox(
-                                              color: Colors.black12,
-                                            )
-                                          : Thumb(
-                                              asset: cover,
-                                              key: ValueKey(cover.id),
-                                            );
-                                    },
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 5),
-                              Text(
-                                name,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 16,
-                                ),
-                              ),
-                              FutureBuilder(
-                                future: a.assetCountAsync,
-                                builder: (_, s) => Text(
-                                  '${s.data ?? "…"}',
-                                  style: const TextStyle(color: Colors.grey),
-                                ),
-                              ),
-                            ],
+                          icon: const Icon(Icons.add),
+                          label: const Text(
+                            'Thêm album',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
                           ),
-                        );
-                      },
-                    ),
+                        ),
+                      ),
+                    ],
+                  ),
                   BackupPanel(
+                    visible: tab == 2,
+                    showBackup: showBackup,
                     onSetup: () {
                       if (mounted) {
                         setState(() => tab = 2);
                       }
                     },
                   ),
-                  ListView(
-                    children: [
-                      ListTile(
-                        leading: const Icon(
-                          Icons.cloud_upload_outlined,
-                          color: blue,
-                        ),
-                        title: const Text('Sao lưu tự động'),
-                        subtitle: const Text(
-                          'Đăng nhập GitHub và chọn kho riêng',
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => setState(() => tab = 2),
-                      ),
-                      ListTile(
-                        leading: const Icon(
-                          Icons.auto_awesome_outlined,
-                          color: teal,
-                        ),
-                        title: const Text('AI trên máy và nhãn ảnh'),
-                        subtitle: const Text(
-                          'Phân tích, tìm kiếm và album thông minh',
-                        ),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => SmartScreen(showBackup: showBackup),
-                          ),
+                  if (tab == 3)
+                    VaultSettings(
+                      backup: showBackup,
+                      smart: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              SmartScreen(showBackup: showBackup, albums: true),
                         ),
                       ),
-                      if (Platform.isIOS) const KeyTile(),
-                      ListTile(
-                        leading: const Icon(
-                          Icons.photo_library_outlined,
-                          color: blue,
-                        ),
-                        title: const Text('Quyền truy cập Ảnh'),
-                        subtitle: Text(
-                          denied
-                              ? 'Chưa cấp quyền'
-                              : limited
-                              ? 'Ảnh được chọn'
-                              : 'Quản lý trong cài đặt hệ thống',
-                        ),
-                        onTap: PhotoManager.openSetting,
+                      advanced: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => widget.vault(null)),
                       ),
-                      ListTile(
-                        leading: const Icon(Icons.build_outlined),
-                        title: const Text('Công cụ kiểm thử thủ công'),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => widget.vault(null)),
-                        ),
-                      ),
-                      const Padding(
-                        padding: EdgeInsets.all(20),
-                        child: Text(
-                          'KCT Vault 0.4.2\nẢnh được mã hóa trên thiết bị trước khi sao lưu.',
-                          style: TextStyle(color: Colors.grey),
-                        ),
-                      ),
-                    ],
-                  ),
+                      permission: denied
+                          ? 'Chưa cấp quyền'
+                          : limited
+                          ? 'Ảnh được chọn'
+                          : 'Quản lý trong cài đặt hệ thống',
+                    )
+                  else
+                    const SizedBox.shrink(),
                 ],
               ),
             ),
@@ -408,16 +439,17 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
       bottomNavigationBar: BottomNavigationBar(
         type: BottomNavigationBarType.fixed,
         elevation: 0,
-        selectedItemColor: blue,
+        selectedItemColor: sea,
+        selectedLabelStyle: const TextStyle(fontWeight: FontWeight.bold),
         currentIndex: tab,
         onTap: (i) => setState(() => tab = i),
         items: const [
           BottomNavigationBarItem(
-            icon: Icon(Icons.photo_library_rounded),
+            icon: Icon(Icons.photo_library_outlined),
             label: 'Thư viện',
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.collections_bookmark_rounded),
+            icon: Icon(Icons.collections_bookmark_outlined),
             label: 'Album',
           ),
           BottomNavigationBarItem(
@@ -425,7 +457,7 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
             label: 'Sao lưu',
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.settings_rounded),
+            icon: Icon(Icons.settings_outlined),
             label: 'Cài đặt',
           ),
         ],

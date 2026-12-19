@@ -23,6 +23,12 @@ void main() {
           ),
         )
         ..add(ArchiveFile.bytes('Takeout/Google Photos/2020/movie.MOV', [4, 5]))
+        ..add(
+          ArchiveFile.string(
+            'Takeout/Google Photos/2020/movie.MOV.json',
+            '{"photoTakenTime":{"timestamp":"1609372800"}}',
+          ),
+        )
         ..add(ArchiveFile.bytes('Takeout/Drive/2020/private.jpg', [1]))
         ..add(ArchiveFile.bytes('Takeout/Google Photos/../../escape.jpg', [2]));
       final file = await File(
@@ -47,7 +53,7 @@ void main() {
         resumed.add(m.name);
         expect(n, 2);
       }, skip: 1);
-      expect(resumed, ['movie.MOV']);
+      expect(resumed, ['photo.jpg']);
       await expectLater(
         readTakeout(file.path, (m, n) async => fail('unexpected'), skip: 3),
         throwsFormatException,

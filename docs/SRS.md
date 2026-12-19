@@ -19,7 +19,7 @@ Nguồn chuẩn là [BRD v2](BRD-v2.txt). Phạm vi nghiệm thu đầu tiên l�
 - 0.3 (006,011–012,021) đọc luồng, HMAC chống trùng, manifest xác thực thứ tự, số khối, độ dài và hash. Thử video vượt RAM khả dụng, thiếu và tráo khối. Không công bố file chưa hoàn chỉnh.
 - 0.4 (014–015,025–026) lưu hàng đợi bền vững, retry có backoff, cập nhật index có điều kiện theo phiên bản. Hai máy ghi đồng thời phải giữ cả hai bản ghi. Chỉ Synced sau xác minh toàn bộ và commit index.
 - 0.5 (016–018) mobile tuân thủ quyền Photos và lịch nền OS, desktop theo dõi thư mục đã chọn, Web dùng chọn/kéo thả khi mở trang. Thu hồi quyền phải dừng đọc.
-- 1.0–1.1 (010,022–024,027–030) kiểm album, tìm kiếm, LRU, xuất kho, thùng rác và khôi phục trước khi cho xóa local có xác nhận. Cảnh báo 800 MiB, dừng tự động ở 1 GiB theo chính sách thử nghiệm.
+- 1.0–1.1 (010,022–024,027–030) kiểm album, tìm kiếm, LRU, xuất kho, thùng rác và khôi phục trước khi cho xóa local có xác nhận. Giới hạn tải lên 1 GB cho mỗi tệp, không áp trần tổng dung lượng kho.
 
 ## Điều kiện phát hành
 

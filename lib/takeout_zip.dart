@@ -1,3 +1,4 @@
+import 'upload_priority.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -98,9 +99,21 @@ void _worker((SendPort, String, String, int) args) async {
         )
         .toList();
     if (items.isEmpty) throw const FormatException();
+    // UTC keeps the same cursor order across device timezone changes.
+    final priority = Map<zip.ArchiveFile, UploadPriority>.identity();
+    for (final item in items) {
+      priority[item] = UploadPriority(
+        _date(archive, item),
+        item.size,
+        item.name,
+      );
+    }
+    items.sort((a, b) => priority[a]!.compareTo(priority[b]!));
+    final oversized = items.where((e) => exceedsUploadLimit(e.size)).length;
+    items.removeWhere((e) => exceedsUploadLimit(e.size));
     if (skip < 0 || skip > items.length) throw const FormatException();
     for (final item in items.skip(skip)) {
-      if (item.size <= 0 || item.size > cap || item.crc32 == null) {
+      if (item.size <= 0 || item.crc32 == null) {
         throw const FormatException();
       }
       final name = item.name.split('/').last;
@@ -115,13 +128,13 @@ void _worker((SendPort, String, String, int) args) async {
       final TakeoutMedia media = (
         name: name,
         type: photoType(item.name)!,
-        created: _date(archive, item).toIso8601String(),
+        created: priority[item]!.date.toIso8601String(),
         path: dest,
       );
       send.send((control.sendPort, media, items.length));
       if (!await next.moveNext()) return;
     }
-    send.send(true);
+    send.send(oversized);
   } catch (_) {
     send.send(false);
   } finally {
@@ -130,7 +143,7 @@ void _worker((SendPort, String, String, int) args) async {
   }
 }
 
-Future<void> readTakeout(
+Future<int> readTakeout(
   String path,
   Future<void> Function(TakeoutMedia, int) consume, {
   int skip = 0,
@@ -146,12 +159,13 @@ Future<void> readTakeout(
       onError: port.sendPort,
     );
     await for (final msg in port) {
-      if (msg == true) return;
+      if (msg is int) return msg;
       if (msg is! (SendPort, TakeoutMedia, int)) throw const FormatException();
       await consume(msg.$2, msg.$3);
       await File(msg.$2.path).delete();
       msg.$1.send(true);
     }
+    throw const FormatException();
   } finally {
     worker?.kill(priority: Isolate.immediate);
     port.close();

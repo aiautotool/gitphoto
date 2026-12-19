@@ -3,7 +3,10 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'kcv.dart';
 
-const cap = 1024 * 1024 * 1024;
+const maxUploadBytes = 1000000000;
+// Older releases accepted files up to 1 GiB. Keep them readable.
+const maxRestoreBytes = 1024 * 1024 * 1024;
+bool exceedsUploadLimit(int bytes) => bytes > maxUploadBytes;
 const rootId = '00000000000000000000000000000000';
 const rootPath = '/contents/.kcv/root.kcv';
 Uint8List bytes(String s) => Uint8List.fromList(utf8.encode(s));

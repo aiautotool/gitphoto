@@ -99,6 +99,42 @@ import workmanager_apple
     return scores
   }
 
+  // The feature print ranks visual similarity of crops only. A person link is
+  // never inferred from a score. The user must confirm each link.
+  private static func faceCandidates(_ input: Data) throws -> [[String:Any]] {
+    guard let image = UIImage(data: input)?.cgImage else { throw CocoaError(.fileReadCorruptFile) }
+    let request = VNDetectFaceCaptureQualityRequest()
+    try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+    let width = CGFloat(image.width), height = CGFloat(image.height)
+    var output = [[String:Any]]()
+    for face in (request.results as? [VNFaceObservation] ?? []) {
+      guard let quality = face.faceCaptureQuality, quality >= 0.35,
+            abs(face.yaw?.doubleValue ?? 0) < 0.85 else { continue }
+      let b = face.boundingBox
+      let side = max(b.width * width, b.height * height) * 1.15
+      guard side >= 48 else { continue }
+      let rect = CGRect(x: b.midX * width - side / 2, y: (1 - b.midY) * height - side / 2,
+                        width: side, height: side).integral
+      guard let crop = image.cropping(to: rect) else { continue }
+      let feature = VNGenerateImageFeaturePrintRequest()
+      feature.imageCropAndScaleOption = .scaleFill
+      try VNImageRequestHandler(cgImage: crop, options: [:]).perform([feature])
+      guard let print = feature.results?.first as? VNFeaturePrintObservation,
+            print.elementType == .float, print.data.count == print.elementCount * 4 else { continue }
+      let format = UIGraphicsImageRendererFormat()
+      format.scale = 1
+      format.opaque = true
+      let preview = UIGraphicsImageRenderer(size: CGSize(width: 96, height: 96), format: format)
+        .jpegData(withCompressionQuality: 0.84) { _ in
+          UIImage(cgImage: crop).draw(in: CGRect(x: 0, y: 0, width: 96, height: 96))
+        }
+      output.append(["image":FlutterStandardTypedData(bytes: preview),
+                     "vector":FlutterStandardTypedData(bytes: print.data),
+                     "revision":feature.revision])
+    }
+    return output
+  }
+
   private static let visionQueue = DispatchQueue(label: "kcv.vision", qos: .utility)
   private static func installConditions(_ registry: FlutterPluginRegistry) {
     guard let registrar = registry.registrar(forPlugin: "KCVConditions") else { return }
@@ -113,6 +149,30 @@ import workmanager_apple
         let paused = low || info.isLowPowerModeEnabled || info.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
         if call.method == "status" {
           reply(["paused":paused, "revision":VNClassifyImageRequest.defaultRevision]); return
+        }
+        if call.method == "protect", let path = call.arguments as? String {
+          var folder = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
+          guard let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
+                folder.deletingLastPathComponent().resolvingSymlinksInPath().path == root.resolvingSymlinksInPath().path,
+                folder.lastPathComponent.hasPrefix("people-") else { reply(false); return }
+          do {
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try folder.setResourceValues(values)
+            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: path)
+            reply(true)
+          } catch { reply(false) }
+          return
+        }
+        if call.method == "faces" {
+          guard !paused, let input = call.arguments as? FlutterStandardTypedData else { reply(nil); return }
+          visionQueue.async {
+            autoreleasepool {
+              let faces = try? faceCandidates(input.data)
+              DispatchQueue.main.async { reply(faces) }
+            }
+          }
+          return
         }
         guard !paused, call.method == "classify", let input = call.arguments as? FlutterStandardTypedData else { reply(nil); return }
         visionQueue.async {
@@ -210,7 +270,8 @@ import workmanager_apple
         do {
           let icon = Bundle.main.bundleURL.appendingPathComponent("KCTVault60x60@2x.png")
           _ = try AppDelegate.classify(Data(contentsOf: icon))
-          try "Vision OK, revision \(VNClassifyImageRequest.defaultRevision)".write(to: destination, atomically: true, encoding: .utf8)
+          _ = try AppDelegate.faceCandidates(Data(contentsOf: icon))
+          try "Vision + face detection OK, revision \(VNClassifyImageRequest.defaultRevision)".write(to: destination, atomically: true, encoding: .utf8)
         } catch {
           try? "Vision check failed".write(to: destination, atomically: true, encoding: .utf8)
         }
@@ -271,11 +332,15 @@ private final class KeyDocuments: NSObject, UIDocumentPickerDelegate {
     guard pending == nil, authentication == nil else {
       reply(FlutterError(code: "busy", message: nil, details: nil)); return
     }
-    if call.method == "authenticate" {
+    if call.method == "canLock" {
+      reply(LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil))
+      return
+    }
+    if call.method == "authenticate" || call.method == "unlockVault" {
       let context = LAContext()
       authentication = context
       context.evaluatePolicy(.deviceOwnerAuthentication,
-        localizedReason: "Bảo vệ khóa khôi phục KCT Vault") { [weak self] ok, _ in
+        localizedReason: call.method == "unlockVault" ? "Xác thực để truy cập KCT Vault" : "Bảo vệ khóa khôi phục KCT Vault") { [weak self] ok, _ in
         DispatchQueue.main.async {
           self?.authentication = nil
           reply(ok)

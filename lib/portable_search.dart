@@ -163,9 +163,6 @@ class _PortableSearchState extends State<PortableSearch> {
       final codec = Kcv(recordKey(widget.secret, rid), widget.secret);
       final path = recordPath(rid);
       await api.check(true);
-      if (((api.size ?? cap) * 1024) + 4096 > cap) {
-        throw const FormatException();
-      }
       final plain = utf8.decode(recordBytes(event));
       await api.request(
         path,

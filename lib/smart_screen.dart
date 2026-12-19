@@ -1,3 +1,7 @@
+import 'vault_design.dart';
+import 'album_card.dart';
+import 'dart:io';
+import 'people_screen.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -151,7 +155,7 @@ class _TagSheetState extends State<TagSheet> {
         local: widget.id.startsWith('local-'),
       );
       widget.labels.apply(result);
-      message = 'Đã phân tích cục bộ. Nhãn bị từ chối vẫn được giữ ẩn.';
+      message = 'Đã phân tích.';
     } catch (_) {
       message =
           'Chưa thể phân tích. Kiểm tra ảnh thu nhỏ, pin và hỗ trợ Vision.';
@@ -250,9 +254,14 @@ class _TagSheetState extends State<TagSheet> {
 }
 
 class SmartScreen extends StatefulWidget {
-  final bool albums;
+  final bool albums, creating;
   final VoidCallback showBackup;
-  const SmartScreen({super.key, this.albums = false, required this.showBackup});
+  const SmartScreen({
+    super.key,
+    this.albums = false,
+    this.creating = false,
+    required this.showBackup,
+  });
   @override
   State<SmartScreen> createState() => _SmartScreenState();
 }
@@ -292,6 +301,9 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused) {
       stop = true;
       search.clear();
+      recent.clear();
+      range = null;
+      media = "a";
       rows.clear();
       rules.clear();
       filter = '';
@@ -305,7 +317,48 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
   }
 
   int generation = 0;
-  bool showHidden = false;
+  bool showHidden = false, tools = false;
+  String media = 'a';
+  DateTimeRange? range;
+  final recent = <String>[];
+  String get query => scopedQuery(filter, media, range?.start, range?.end);
+  String dateLabel(DateTime d) =>
+      '${d.day.toString().padLeft(2, "0")}/${d.month.toString().padLeft(2, "0")}/${d.year}';
+  String describe(String q) {
+    final m = queryScope(q);
+    if (m == null) return q;
+    return [
+      if (m.start > 0) q.substring(0, m.start),
+      if (m[1] != 'a') m[1] == 'v' ? 'Video' : 'Ảnh',
+      if (m[2] != '00000000')
+        '${dateLabel(DateTime.parse(m[2]!))} – ${dateLabel(DateTime.parse(m[3]!))}',
+    ].join(' · ');
+  }
+
+  void remember() {
+    final q = query.trim();
+    if (q.isEmpty || hidden) return;
+    setState(() {
+      recent.remove(q);
+      recent.insert(0, q);
+      if (recent.length > 3) recent.removeLast();
+    });
+  }
+
+  Future<void> pickRange() async {
+    final dates = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(1800),
+      lastDate: DateTime(2200, 12, 31),
+      initialDateRange: range,
+      helpText: 'Chọn khoảng thời gian',
+      saveText: 'Áp dụng',
+      cancelText: 'Hủy',
+      confirmText: 'Chọn',
+    );
+    if (mounted && !hidden && dates != null) setState(() => range = dates);
+  }
+
   Future<void> patchRule(String id, Map changes) async {
     final data = Map.of(rules[id]!)
       ..remove('asset')
@@ -508,7 +561,7 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
                 maxLength: 60,
               ),
               Text(
-                'Bộ lọc “${search.text}” sẽ được lưu và đồng bộ mã hóa khi bật sao lưu.',
+                'Bộ lọc “${describe(query)}” sẽ được lưu và đồng bộ mã hóa khi bật sao lưu.',
               ),
             ],
           ),
@@ -529,7 +582,7 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
     await db.append(id ?? newId(), {
       'kind': 'rule',
       'title': title.trim(),
-      'filter': search.text,
+      'filter': query,
       'deleted': remove,
       if (id != null && rules[id]?['exclude'] != null)
         'exclude': rules[id]!['exclude'],
@@ -538,6 +591,8 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
     activeRule = '';
     search.clear();
     filter = '';
+    range = null;
+    media = 'a';
     albums = true;
     await load();
   }
@@ -575,8 +630,16 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
   );
   void choose(String q, [String id = '']) => setState(() {
     albums = false;
-    search.text = q;
-    filter = q;
+    final m = queryScope(q);
+    media = m?[1] ?? 'a';
+    range = m == null || m[2] == '00000000'
+        ? null
+        : DateTimeRange(
+            start: DateTime.parse(m[2]!),
+            end: DateTime.parse(m[3]!),
+          );
+    search.text = m == null ? q : q.substring(0, m.start);
+    filter = search.text;
     activeRule = id;
   });
   @override
@@ -593,15 +656,22 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
       }
     }
     final excluded = (rules[activeRule]?['exclude'] as List? ?? []).toSet();
-    final match = compileQuery(filter);
+    final match = compileQuery(query);
     final hits = rows
         .where((p) => !excluded.contains(p.id) && match(p.index))
         .toList();
     final pending = rows.where((p) => p.labels.status != 'AI_DONE').length;
     return Scaffold(
       appBar: AppBar(
-        title: Text(albums ? 'Album thông minh' : 'Tìm kiếm'),
+        title: const Brand(),
+        centerTitle: false,
+        titleSpacing: 0,
         actions: [
+          IconButton(
+            tooltip: 'Công cụ AI',
+            onPressed: () => setState(() => tools = !tools),
+            icon: Icon(Icons.tune, color: tools ? teal : null),
+          ),
           IconButton(
             tooltip: 'Làm mới',
             onPressed: loading || running ? null : load,
@@ -625,24 +695,55 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Text(
+                      albums
+                          ? 'Album thông minh'
+                          : widget.creating
+                          ? 'Thêm album'
+                          : 'Tìm ảnh',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 30,
+                        letterSpacing: -.8,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    if (Platform.isIOS && albums && !loading)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.people_outline, color: teal),
+                        title: const Text('Album Người'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: running
+                            ? null
+                            : () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => PeopleScreen(
+                                    photos: List.of(rows),
+                                    vault: db.key,
+                                    thumbnail: thumb,
+                                    open: open,
+                                  ),
+                                ),
+                              ),
+                      ),
                     if (loading) const LinearProgressIndicator(),
-                    if (!loading)
+                    if (!loading && (tools || running))
                       ExpansionTile(
                         tilePadding: EdgeInsets.zero,
-                        initiallyExpanded:
-                            rows.isNotEmpty && pending == rows.length,
+                        initiallyExpanded: true,
                         title: Text(
                           'AI trên máy · ${rows.length - pending}/${rows.length}',
                         ),
                         subtitle: Text(
                           status == null
                               ? 'Không hỗ trợ Vision · Dùng nhãn thủ công'
-                              : 'Apple Vision · Phiên bản ${status?['revision']} · ${auto ? "Tự động" : "Thủ công"}',
+                              : auto
+                              ? 'Tự động'
+                              : 'Thủ công',
                         ),
                         children: [
-                          const Text(
-                            'Mô hình có sẵn trong hệ điều hành. Tìm kiếm không gửi truy vấn ra mạng. Chỉ phân tích ảnh thu nhỏ có sẵn trên máy.',
-                          ),
                           SwitchListTile.adaptive(
                             contentPadding: EdgeInsets.zero,
                             value: auto,
@@ -679,48 +780,213 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
                     if (!albums) ...[
                       TextField(
                         controller: search,
+                        textInputAction: TextInputAction.search,
+                        onSubmitted: (_) => remember(),
                         autocorrect: false,
                         enableSuggestions: false,
                         maxLength: 120,
                         onChanged: (s) => setState(() => filter = s),
                         decoration: InputDecoration(
+                          filled: true,
+                          fillColor: Theme.of(
+                            context,
+                          ).colorScheme.surfaceContainerLow,
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: BorderSide(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.outlineVariant,
+                            ),
+                          ),
                           counterText: '',
                           hintText: 'Tìm nhãn, tên tệp, năm…',
                           prefixIcon: const Icon(Icons.search),
                           suffixIcon: IconButton(
                             icon: const Icon(Icons.clear),
-                            onPressed: () => choose(''),
+                            onPressed: () => setState(() {
+                              search.clear();
+                              filter = '';
+                            }),
                           ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(16),
                           ),
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 16),
                       const Text(
-                        'Ví dụ  #biển 2025   ·   chó | mèo   ·   biển -video',
-                        style: TextStyle(fontSize: 12),
+                        'Loại nội dung',
+                        style: TextStyle(fontWeight: FontWeight.w700),
                       ),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          for (final option in [
+                            ('a', 'Tất cả', Icons.collections_outlined),
+                            ('p', 'Ảnh', Icons.image_outlined),
+                            ('v', 'Video', Icons.videocam_outlined),
+                          ])
+                            Expanded(
+                              child: Padding(
+                                padding: EdgeInsets.only(
+                                  right: option.$1 == 'v' ? 0 : 7,
+                                ),
+                                child: OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    padding: EdgeInsets.zero,
+                                    backgroundColor: media == option.$1
+                                        ? teal
+                                        : null,
+                                    foregroundColor: media == option.$1
+                                        ? Colors.white
+                                        : Theme.of(
+                                            context,
+                                          ).colorScheme.onSurface,
+                                    side: BorderSide(
+                                      color: media == option.$1
+                                          ? teal
+                                          : Theme.of(
+                                              context,
+                                            ).colorScheme.outlineVariant,
+                                    ),
+                                  ),
+                                  onPressed: () =>
+                                      setState(() => media = option.$1),
+                                  icon: Icon(option.$3, size: 18),
+                                  label: Text(option.$2),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      const Text(
+                        'Khoảng thời gian',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Theme.of(
+                            context,
+                          ).colorScheme.onSurface,
+                          padding: const EdgeInsets.only(left: 14, right: 5),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(15),
+                          ),
+                          side: BorderSide(
+                            color: Theme.of(context).colorScheme.outlineVariant,
+                          ),
+                        ),
+                        onPressed: pickRange,
                         child: Row(
                           children: [
-                            for (final item in groups.keys)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 6),
-                                child: ActionChip(
-                                  label: Text(item),
-                                  onPressed: () => choose(item),
-                                ),
+                            const Icon(Icons.calendar_today_outlined, size: 18),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                range == null
+                                    ? 'Tất cả thời gian'
+                                    : '${dateLabel(range!.start)} – ${dateLabel(range!.end)}',
+                              ),
+                            ),
+                            if (range != null)
+                              IconButton(
+                                tooltip: 'Xóa khoảng ngày',
+                                onPressed: () => setState(() => range = null),
+                                icon: const Icon(Icons.close, size: 18),
+                              )
+                            else
+                              const Padding(
+                                padding: EdgeInsets.all(10),
+                                child: Icon(Icons.expand_more),
                               ),
                           ],
                         ),
                       ),
+                      const SizedBox(height: 8),
+                      const Divider(),
+                      if (recent.isNotEmpty) ...[
+                        Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Tìm kiếm gần đây',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () => setState(recent.clear),
+                              child: const Text('Xóa tất cả'),
+                            ),
+                          ],
+                        ),
+                        for (final q in recent)
+                          ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.search, size: 20),
+                            title: Text(
+                              describe(q),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            onTap: () => choose(q),
+                            trailing: IconButton(
+                              tooltip: 'Xóa tìm kiếm',
+                              icon: const Icon(Icons.close, size: 18),
+                              onPressed: () => setState(() => recent.remove(q)),
+                            ),
+                          ),
+                        const Divider(),
+                      ] else if (groups.keys.any((t) => t.startsWith('#')))
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              for (final t
+                                  in groups.keys
+                                      .where((t) => t.startsWith('#'))
+                                      .take(10))
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: ActionChip(
+                                    label: Text(t),
+                                    onPressed: () {
+                                      setState(() {
+                                        search.text = t;
+                                        filter = t;
+                                      });
+                                      remember();
+                                    },
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      if (!loading && hits.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 12),
+                          child: Text(
+                            'Không có kết quả. Thử đổi từ khóa hoặc khoảng ngày.',
+                          ),
+                        ),
                       Row(
                         children: [
-                          Text('${hits.length} mục'),
-                          const Spacer(),
-                          if (filter.trim().isNotEmpty && !loading)
+                          Expanded(
+                            child: Text(
+                              'Kết quả (${hits.length})',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 17,
+                              ),
+                            ),
+                          ),
+                          if (query.trim().isNotEmpty && !loading)
                             TextButton.icon(
                               onPressed: () => saveRule(
                                 id: activeRule.isEmpty ? null : activeRule,
@@ -764,7 +1030,7 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
                             ),
                             leading: const Icon(Icons.bookmark_outline),
                             title: Text(r.value['title']),
-                            subtitle: Text(r.value['filter']),
+                            subtitle: Text(describe(r.value['filter'])),
                             onTap: () => choose(r.value['filter'], r.key),
                           ),
                       if (!loading && groups.isEmpty)
@@ -781,38 +1047,43 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
               sliver: SliverGrid.builder(
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: albums ? 2 : 3,
-                  mainAxisSpacing: 6,
-                  crossAxisSpacing: 6,
+                  childAspectRatio: albums ? 0.73 : 1,
+                  mainAxisSpacing: albums ? 14 : 5,
+                  crossAxisSpacing: albums ? 12 : 5,
                 ),
                 itemCount: albums ? groups.length : hits.length,
                 itemBuilder: (_, i) {
                   if (albums) {
                     final e = groups.entries.elementAt(i);
-                    return InkWell(
-                      onTap: () => choose(e.key),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          tile(e.value.first),
-                          Align(
-                            alignment: Alignment.bottomCenter,
-                            child: Container(
-                              width: double.infinity,
-                              color: Colors.black54,
-                              padding: const EdgeInsets.all(8),
-                              child: Text(
-                                '${e.key} · ${e.value.length}',
-                                style: const TextStyle(color: Colors.white),
-                              ),
-                            ),
-                          ),
-                        ],
+                    return AlbumCard(
+                      title: e.key == 'ảnh'
+                          ? 'Ảnh'
+                          : e.key == 'video'
+                          ? 'Video'
+                          : e.key.replaceFirst('#', ''),
+                      count: Text('${e.value.length} mục'),
+                      cover: tile(e.value.first),
+                      icon: e.key == 'video'
+                          ? Icons.videocam_outlined
+                          : Icons.folder_outlined,
+                      open: () => choose(
+                        e.key == 'video' || e.key == 'ảnh'
+                            ? scopedQuery(
+                                '',
+                                e.key == 'video' ? 'v' : 'p',
+                                null,
+                                null,
+                              )
+                            : e.key,
                       ),
                     );
                   }
                   final p = hits[i];
                   return InkWell(
-                    onTap: () => open(p),
+                    onTap: () {
+                      remember();
+                      open(p);
+                    },
                     onLongPress: () async {
                       final t = await thumb(p);
                       if (!context.mounted) return;

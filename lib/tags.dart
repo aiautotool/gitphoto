@@ -118,12 +118,52 @@ String searchText(
     words.add('tag:${fold(tag).replaceAll(' ', '~')}');
     words.addAll(taxonomy[tag]?.split('|') ?? []);
   }
-  return ' ${fold(words.join(' '))} ';
+  return ' ${fold(words.join(' '))} @${type == 'video' ? 'v' : 'p'}${dayCode(date)} ';
 }
 
 bool matchesQuery(String index, String query) => compileQuery(query)(index);
 
+String dayCode(DateTime d) =>
+    d.toIso8601String().substring(0, 10).replaceAll('-', '');
+final _scopeSuffix = RegExp(r'(?:^| )@([apv])([0-9]{8})-([0-9]{8})$');
+RegExpMatch? queryScope(String query) {
+  final match = _scopeSuffix.firstMatch(query);
+  if (match == null || (match[2] == '00000000' && match[3] == '99999999')) {
+    return match;
+  }
+  final start = DateTime.tryParse(match[2]!),
+      end = DateTime.tryParse(match[3]!);
+  if (start == null ||
+      end == null ||
+      start.year < 1800 ||
+      end.year > 2200 ||
+      end.isBefore(start) ||
+      dayCode(start) != match[2] ||
+      dayCode(end) != match[3]) {
+    return null;
+  }
+  return match;
+}
+
+String scopedQuery(String query, String media, DateTime? start, DateTime? end) {
+  if (media == 'a' && start == null) return query;
+  return '$query @$media${start == null ? '00000000' : dayCode(start)}-${end == null ? '99999999' : dayCode(end)}'
+      .trim();
+}
+
 bool Function(String) compileQuery(String query) {
+  final scope = queryScope(query);
+  if (scope != null) {
+    final textMatch = compileQuery(query.substring(0, scope.start));
+    return (index) {
+      if (index.length < 11 || index[index.length - 11] != '@') return false;
+      final day = index.substring(index.length - 9, index.length - 1);
+      return (scope[1] == 'a' || scope[1] == index[index.length - 10]) &&
+          day.compareTo(scope[2]!) >= 0 &&
+          day.compareTo(scope[3]!) <= 0 &&
+          textMatch(index);
+    };
+  }
   final groups = <List<(String, bool, bool)>>[];
   for (final group in query.split('|')) {
     final terms = <(String, bool, bool)>[];

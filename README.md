@@ -1,10 +1,20 @@
-# KCT Vault · 0.7.0
+# KCT Vault · 0.7.7
+
+**Thứ tự tải lên** xét dung lượng tăng dần trên toàn bộ danh sách chờ. Mục chưa rõ dung lượng xếp cuối danh sách. Nếu cùng kích thước, ảnh chụp muộn hơn đứng trước, sau đó đến mã thư viện. Live Photo dùng dung lượng tài nguyên ảnh để xếp thứ tự, vẫn sao lưu cả video đi kèm. Danh sách được lập lại mỗi lượt đồng bộ, bỏ qua mục đã xác minh. Hạng trong tab Chờ thay đổi khi mục phía trước được xử lý.
+
+Google Takeout áp dụng cùng thứ tự trong từng ZIP theo thời điểm UTC để giữ vị trí khi chuyển múi giờ. ZIP đang nhập dở từ phiên bản cũ được quét lại một lần theo thứ tự mới và đối chiếu trùng trước khi thêm. Không lưu danh sách ưu tiên trên GitHub.
+
+**Sao lưu → Hàng đợi** hiển thị các mục trong thư viện được cấp quyền trên máy. Vòng tiến độ dựa vào dấu xác minh cục bộ, không kiểm tra lại toàn bộ GitHub mỗi lần mở. Lỗi hiển thị trong phiên. Thử lại và tạm dừng áp dụng cho cả phiên đồng bộ.
+
+**Dung lượng** hiển thị ước tính của kho và dung lượng ảnh thu nhỏ. Dọn bộ nhớ đệm chỉ xóa ảnh thu nhỏ trên thiết bị. **Sao lưu → Khôi phục Vault** mở quy trình nhập khóa và tải từng mục từ thư viện GitHub.
+
+**Cài đặt → Bảo mật** trên iOS cho phép khóa giao diện ngay hoặc tự khóa khi mở app và khi vào nền. iOS xác thực bằng sinh trắc học hoặc mật mã thiết bị. Tùy chọn mặc định tắt. Khóa giao diện vẫn cho phép sao lưu nền và không thay thế tệp khóa khôi phục.
 
 Trên iPhone chọn **Sao lưu → Đăng nhập GitHub**. Dán mã một lần được tự sao chép trên github.com/login/device, cấp quyền rồi quay về ứng dụng. Chọn kho private có quyền ghi hoặc tạo kho riêng. Lưu khóa khôi phục ngoài thiết bị trước khi bật. Không gửi khóa cho bất kỳ ai.
 
 Ứng dụng yêu cầu scope repo của OAuth App KCT Vault. Quyền này bao trùm các kho khác mà tài khoản có thể truy cập. Chỉ chọn kho dành riêng cho dữ liệu cá nhân và không có cộng tác viên nếu muốn giữ riêng tư. Ngắt kết nối xóa phiên cục bộ và giữ khóa kho. Thu hồi quyền tại [GitHub Applications](https://github.com/settings/applications).
 
-Tự quét khi mở, quay lại, mỗi hai phút khi đang mở và khi hệ điều hành cấp lịch nền. Khi mở app, đồng bộ có thể dùng mạng di động. Trong **Sao lưu**, mặc định chỉ yêu cầu Wi-Fi không tính phí cao theo iOS. Tùy chọn cắm sạc đã lưu được giữ nguyên. Mở **Trạng thái chạy nền** để kiểm tra lịch, điều kiện còn thiếu và lần chạy gần nhất. Khi bấm Tạm dừng, ứng dụng hủy lịch mới. Khối mã hóa đã giao cho URLSession có thể tiếp tục gửi, ứng dụng chỉ đánh dấu đã sao lưu sau khi tải lại và xác minh. iOS quyết định lịch chạy. Tác vụ đang truyền có thể hoàn tất khi đổi mạng. Đang thử nghiệm với ngưỡng 1 GiB. Tạm dừng ngăn lần ghi sau, yêu cầu đã gửi có thể vẫn hoàn tất. Mỗi phần được tải lại để kiểm chứng, có thể phát sinh nhiều lưu lượng và commit. Chưa có màn hình khôi phục toàn bộ thư viện. Xem [định dạng](KCV_FORMAT.md) và giữ bản gốc.
+Tự quét khi mở, quay lại, mỗi hai phút khi đang mở và khi hệ điều hành cấp lịch nền. Khi mở app, đồng bộ có thể dùng mạng di động. Trong **Sao lưu**, mặc định chỉ yêu cầu Wi-Fi không tính phí cao theo iOS. Tùy chọn cắm sạc đã lưu được giữ nguyên. Mở **Trạng thái chạy nền** để kiểm tra lịch, điều kiện còn thiếu và lần chạy gần nhất. Khi bấm Tạm dừng, ứng dụng hủy lịch mới. Khối mã hóa đã giao cho URLSession có thể tiếp tục gửi, ứng dụng chỉ đánh dấu đã sao lưu sau khi tải lại và xác minh. iOS quyết định lịch chạy. Tác vụ đang truyền có thể hoàn tất khi đổi mạng. Giới hạn tải lên là 1 GB (1.000.000.000 byte) cho từng tệp gốc. Không áp trần cộng dồn cho kho. Giới hạn của GitHub vẫn áp dụng. Tạm dừng ngăn lần ghi sau, yêu cầu đã gửi có thể vẫn hoàn tất. Mỗi phần được tải lại để kiểm chứng, có thể phát sinh nhiều lưu lượng và commit. Chưa có màn hình khôi phục toàn bộ thư viện. Xem [định dạng](KCV_FORMAT.md) và giữ bản gốc.
 
 ## Tìm kiếm và album thông minh · BRD v2.1
 
@@ -13,13 +23,15 @@ Mở kính lúp trong **Thư viện**, biểu tượng album thông minh trong *
 - Tìm bằng nhãn, tên tệp, loại và thời gian. Ví dụ `#bien 2025`, `coffee -video`, `chó | mèo`. Kết quả mới nhất đứng trước. Chọn **Lưu album** nếu muốn giữ quy tắc. Quy tắc này sẽ được đồng bộ mã hóa cùng kho.
 - Chạm biểu tượng thẻ trong chi tiết hoặc nhấn giữ một kết quả để thêm, sửa, từ chối hoặc xác nhận nhãn. Mốc 0,75 cho tự gán và 0,45 cho gợi ý là ngưỡng thử nghiệm. Điểm mô hình không phải xác suất đúng đã được hiệu chuẩn.
 - Thay đổi nhãn ghi vào chỉ mục mã hóa cục bộ trước. Bật sao lưu để đồng bộ với kho riêng. Nhãn tạo khi chưa chọn kho dùng khóa cục bộ riêng và không tự di chuyển sang kho khác. Sau khi khôi phục khóa, mở **Thư viện → GitHub** để tải lại danh mục, ảnh thu nhỏ và nhãn. Làm mới màn hình tìm kiếm khi tải xong.
-- Desktop và web sử dụng **Tìm trong Vault và quản lý nhãn** trong biểu mẫu có sẵn. Cần nhập đúng kho, token và khóa. Chỉ mục giải mã tồn tại trong phiên. Phiên bản này chưa tích hợp phân loại tự động ngoài iOS, chưa triển khai album Người, embedding, tìm kiếm ngữ nghĩa, OCR hoặc phân tích nhiều khung hình. Không có dữ liệu khuôn mặt riêng được đồng bộ.
+- Trên iPhone, mở **Album → Album thông minh → Album Người**, bật tính năng rồi chọn **Quét ảnh chưa xử lý**. Apple Vision so sánh các vùng khuôn mặt trên ảnh xem trước. Ảnh nhỏ, mờ hoặc nghiêng có thể bị bỏ qua. Gợi ý dựa vào độ giống hình ảnh, có thể sai. Chạm một khuôn mặt đã xác nhận để đặt ảnh đại diện. Gợi ý xét cả ảnh đã chọn và các ảnh đã xác nhận cùng phiên bản Vision trong nhóm, bỏ qua ảnh đã có người này. Chạm gợi ý để xem ảnh trước khi quyết định. Bạn tự xác nhận từng ảnh, đặt tên, ghép hoặc tách nhóm.
+- Album Người mặc định tắt. Ảnh cắt, đặc trưng, tên và lựa chọn được mã hóa riêng trên máy, loại khỏi sao lưu iCloud và không gửi lên GitHub. Recovery Key của Vault không khôi phục được các nhóm này. **Xóa dữ liệu Người trên máy** xóa chỉ mục và khóa riêng, giữ nguyên ảnh gốc.
+- Desktop và web sử dụng **Tìm trong Vault và quản lý nhãn** trong biểu mẫu có sẵn. Cần nhập đúng kho, token và khóa. Chỉ mục giải mã tồn tại trong phiên. Phiên bản này chưa tích hợp phân loại tự động ngoài iOS, chưa triển khai tìm kiếm ngữ nghĩa, OCR hoặc phân tích nhiều khung hình. Không có dữ liệu khuôn mặt riêng được đồng bộ.
 - Không dùng nhãn AI làm bằng chứng để xóa ảnh. Chưa nghiệm thu độ chính xác, tốc độ trên 10.000 ảnh hay toàn bộ ma trận thiết bị của BRD.
 
 ## Google Photos qua Takeout trên iPhone
 
 1. Bật sao lưu vào đúng kho GitHub private và lưu khóa khôi phục. Mở **Sao lưu → Google Photos → Mở Google Takeout**.
-2. Đăng nhập trên trang Google, bỏ chọn tất cả và chỉ chọn Google Photos. Thử một album nhỏ trước vì tổng kho KCT Vault hiện giới hạn 1 GiB.
+2. Đăng nhập trên trang Google, bỏ chọn tất cả và chỉ chọn Google Photos. Tệp ảnh hoặc video trên 1 GB được bỏ qua khi nhập ZIP.
 3. Chọn Thêm vào Drive, lịch 2 tháng một lần trong một năm và ZIP 1 GB. Chọn Tạo bản xuất. Gia hạn lịch sau một năm. Các tệp trên Drive chiếm dung lượng và chưa được KCT Vault mã hóa.
 4. Sau khi nhận email hoàn tất, mở Google Drive và đăng nhập. Trong Tệp, bật Drive ở Duyệt → … → Sửa. Trong KCT Vault chọn **Liên kết thư mục Takeout**. Chọn đúng thư mục riêng chứa trực tiếp các tệp `takeout-*.zip`.
 5. Nếu nhà cung cấp không cho chọn thư mục hoặc không duy trì quyền đọc, dùng **Nhập ZIP một lần** cho từng phần, hoặc chép ZIP vào thư mục đã liên kết trong Tệp. Không cần thêm ảnh vào Photos.
