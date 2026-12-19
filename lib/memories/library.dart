@@ -1,3 +1,4 @@
+import '../learning/engine.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -65,10 +66,11 @@ class MemoryLibrary extends ChangeNotifier {
   final assets = <String, AssetEntity>{};
   final remote = <String, String>{};
   final names = <String, String>{};
-  final hidden = <String>{}, likes = <String>{}, seen = <String>{};
+  final hidden = <String>{}, seen = <String>{};
   final ranges = <List<String>>[];
   final saved = <String, Map>{};
-  final weights = <String, int>{};
+  LearningEngine learning = LearningEngine();
+  Set<String> get likes => learning.likes;
   List<Story> stories = [];
   bool showShelf = true,
       enabled = false,
@@ -85,7 +87,7 @@ class MemoryLibrary extends ChangeNotifier {
     enabled: enabled,
     hidden: hidden,
     ranges: ranges,
-    weights: weights,
+    learning: learning,
   );
   @override
   void dispose() {
@@ -110,11 +112,10 @@ class MemoryLibrary extends ChangeNotifier {
       hour = p['hour'] ?? 10;
       seconds = p['seconds'] ?? 3;
       hidden.addAll(List<String>.from(p['hidden']));
-      likes.addAll(List<String>.from(p['likes']));
+      learning = LearningEngine.restore(p);
       seen.addAll(List<String>.from(p['seen']));
       ranges.addAll([for (final r in p['ranges']) List<String>.from(r)]);
       saved.addAll(Map<String, Map>.from(p['saved']));
-      weights.addAll(Map<String, int>.from(p['weights']));
     }
     ready = true;
     refresh();
@@ -131,10 +132,9 @@ class MemoryLibrary extends ChangeNotifier {
       'adjacent': adjacent,
       'hidden': hidden.toList(),
       'ranges': ranges,
-      'likes': likes.toList(),
+      ...learning.encode(),
       'seen': seen.toList(),
       'saved': saved,
-      'weights': weights,
     });
   }
 

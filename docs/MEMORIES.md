@@ -48,3 +48,15 @@ Phép đo chỉ tính hàm compose với dữ liệu trong RAM. Chưa đo đọc
 ## Xác minh bản dựng
 
 Flutter Analyze sạch, 55 kiểm thử qua. Đã cài và mở 0.8.0 build 20 trên iPhone 13 Pro Max Kct. Kiểm tra codec bằng biểu tượng đóng gói trong app đã ghi MP4 và giải mã được khung hình 720 × 1280, thời lượng phim 4 giây. Chưa kiểm thử chọn tệp đích, lịch nhắc thực tế hoặc dựng phim từ thư viện cá nhân.
+
+## Ba bộ máy thông minh
+
+| Bộ máy | Trách nhiệm |
+| --- | --- |
+| KCV Local Photo AI | Hiểu và phân loại ảnh trên máy, cung cấp nhãn và nhóm người đã xác nhận |
+| KCV Memories AI | Chọn ảnh được phép hiển thị, gom sự kiện và kể lại kỷ niệm |
+| KCV Learning Engine | Học từ thao tác yêu thích và cung cấp điểm ưu tiên cho Kỷ niệm |
+
+Cá nhân hóa tiếp tục bật mặc định khi dùng Kỷ niệm. Mỗi lượt yêu thích cộng 10 điểm cho loại câu chuyện và 5 điểm cho một nhãn xuất hiện trên hơn nửa số ảnh nếu có. Điểm cộng tối đa lần lượt là 100 và 25. Bỏ yêu thích gỡ tín hiệu đã ghi. Các bộ lọc riêng tư áp dụng trước khi xếp hạng.
+
+Hồ sơ nằm trong bản ghi sở thích mã hóa riêng của kho trên máy và không được đồng bộ lên GitHub. Tắt cá nhân hóa tạm ngừng cộng điểm và học mới. Đặt lại sở thích xóa điểm và liên kết chủ đề, giữ các mục yêu thích. Hiện chỉ Kỷ niệm dùng điểm này.

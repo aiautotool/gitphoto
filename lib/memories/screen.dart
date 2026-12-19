@@ -674,9 +674,16 @@ class MemoryOptions extends StatelessWidget {
                       ),
                   ],
                 ),
+              SwitchListTile(
+                title: const Text('Cá nhân hóa kỷ niệm'),
+                value: m.learning.enabled,
+                onChanged: (v) {
+                  m.learning.enabled = v;
+                  change();
+                },
+              ),
               entry(Icons.refresh, 'Đặt lại sở thích', () {
-                m.likes.clear();
-                m.weights.clear();
+                m.learning.reset();
                 change();
               }),
               if (m.hidden.isNotEmpty || m.ranges.isNotEmpty)

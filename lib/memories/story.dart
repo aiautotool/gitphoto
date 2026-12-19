@@ -188,11 +188,10 @@ class _StoryViewState extends State<StoryView>
           await export(s);
           return;
         case 'like':
-          final add = m.likes.add(current);
-          if (!add) m.likes.remove(current);
-          m.weights[s.kind] = ((m.weights[s.kind] ?? 0) + (add ? 1 : -1)).clamp(
-            0,
-            10,
+          m.learning.toggle(
+            current,
+            s.kind,
+            s.ids.map((id) => m.frames[id]?.tags ?? const <String>{}),
           );
         case 'save':
           m.saved[current] = s.encode();

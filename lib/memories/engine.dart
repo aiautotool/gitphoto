@@ -1,3 +1,4 @@
+import '../learning/engine.dart';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -85,13 +86,13 @@ class Story {
 class MemoryRules {
   final Set<String> hidden;
   final List<List<String>> ranges;
-  final Map<String, int> weights;
+  final LearningEngine? learning;
   final bool enabled;
   MemoryRules({
     this.enabled = true,
     this.hidden = const {},
     this.ranges = const [],
-    this.weights = const {},
+    this.learning,
   });
   bool allows(FrameInfo f) {
     if (!enabled ||
@@ -253,7 +254,7 @@ List<Story> compose(
             : kind == 'event'
             ? 50
             : 0) +
-        (rules.weights[kind] ?? 0) * 10 +
+        (rules.learning?.bonus(kind, topic) ?? 0) +
         picks.fold<int>(0, (s, f) => s + f.score) ~/ picks.length;
     stories.add(Story(e.key, kind, title, ids, rank: score));
   }
