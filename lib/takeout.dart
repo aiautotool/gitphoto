@@ -46,7 +46,7 @@ Future<void> importGoogle({
     }
     final source = once ?? await store.read(key: 'takeout.$repo');
     if (source == null) return;
-    final secret = await store.read(key: 'key.$repo');
+    final secret = await journal.load(repo);
     if (secret == null) throw GitFailure('Thiếu khóa kho.');
     Future<bool> active() async =>
         !stopGoogle &&

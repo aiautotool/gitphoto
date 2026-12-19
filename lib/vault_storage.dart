@@ -49,7 +49,7 @@ class _VaultStorageState extends State<VaultStorage> {
       }
       final int id = data['id'];
       used = await prefs.getInt('used.$id');
-      final key = await store.read(key: 'key.$id');
+      final key = await journal.load(id);
       if (key == null) {
         message = 'Cần nhập khóa để kiểm tra bộ nhớ đệm.';
         return;

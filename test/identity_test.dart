@@ -32,7 +32,7 @@ void main() {
       await map.replace(slot, null, first);
       expect(
         jsonDecode(memory[slot]!).keys,
-        unorderedEquals(['version', 'sub', 'email']),
+        unorderedEquals(['version', 'iss', 'sub', 'email']),
       );
       expect(LinkedGoogleAccount.decode(memory[slot]!).subject, 'one');
       current = mappingSlot(43, key);

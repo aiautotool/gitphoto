@@ -14,7 +14,7 @@ Future<String?> selected() async =>
 Future<String?> loadSecret() async {
   final raw = await selected();
   if (raw == null) return null;
-  return store.read(key: 'key.${jsonDecode(raw)['id']}');
+  return journal.load(jsonDecode(raw)['id']);
 }
 
 Future<String?>? cachedSecret;
@@ -267,7 +267,7 @@ Future<void> withArchive(Future<void> Function(Archive) job) async {
     final config = await selected();
     if (config == null) throw GitFailure('Hãy kết nối lại kho GitHub.');
     final settings = jsonDecode(config);
-    final key = await store.read(key: 'key.${settings['id']}');
+    final key = await journal.load(settings['id']);
     if (key == null) throw GitFailure('Không tìm thấy khóa khôi phục.');
     final git = GitHub(
       settings['repo'],

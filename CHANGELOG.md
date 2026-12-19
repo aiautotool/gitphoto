@@ -1,5 +1,11 @@
 # KCT Vault
 
+## 0.8.6+31 · Quản lý khóa V2
+
+- Bổ sung Trung tâm bảo mật, gói khóa di động, đổi mật khẩu và thay khóa chính.
+- Đọc KCV V1 và mã hóa dữ liệu mới bằng DEK riêng khi nâng cấp V2.
+- Sao chép kho private có xác minh, tiếp tục khi gián đoạn và tùy chọn thay DEK.
+
 ## 0.8.5+30 · Identity Foundation
 
 - Thêm liên kết, đổi và gỡ tài khoản Google theo kho trên di động và đăng nhập theo phiên trên web.

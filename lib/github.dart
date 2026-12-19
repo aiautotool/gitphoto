@@ -76,7 +76,7 @@ class GitHub {
     }
     final data = BytesBuilder(copy: false);
     await for (final part in res.stream.timeout(const Duration(seconds: 60))) {
-      if (data.length + part.length > limit + 44) throw FormatException();
+      if (data.length + part.length > limit + envelopeOverhead) throw FormatException();
       data.add(part);
     }
     return data.takeBytes();

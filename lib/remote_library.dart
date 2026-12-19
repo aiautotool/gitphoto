@@ -214,7 +214,7 @@ class _RemoteLibraryState extends State<RemoteLibrary> {
       final config = await selected();
       if (config == null) throw GitFailure('Hãy kết nối lại kho GitHub.');
       repo = jsonDecode(config)['id'];
-      final key = await store.read(key: 'key.$repo');
+      final key = await journal.load(repo);
       if (key == null) throw GitFailure('Thiếu khóa khôi phục.');
       final localReady = readLocal(key).catchError((Object _) {
         if (mounted) setState(() => message = "Không đọc được ảnh trên máy.");

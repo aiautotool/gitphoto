@@ -72,6 +72,31 @@ class Archive {
       } catch (_) {
         throw GitFailure('Khóa khôi phục không khớp hoặc kho bị hỏng.');
       }
+      // A V1 root alone cannot validate the independent V2 content key.
+      if (old[4] == 1) {
+        final id = fingerprint(key, 'keycheck/v2');
+        final path = git.path(id);
+        final check = await readMaybe(git, path);
+        if (check != null) {
+          confirmBlob(path, check);
+          if (!key.startsWith('v2:')) {
+            throw GitFailure('Kho đã nâng cấp. Hãy nhập gói khóa V2.');
+          }
+          try {
+            if (check.length < 5 ||
+                check[4] != 2 ||
+                !await matches(id, key, check, bytes('KCV2'))) {
+              throw GitFailure('Gói khóa không khớp.');
+            }
+          } catch (_) {
+            throw GitFailure(
+              'Kho đã có khóa V2 khác. Nhập gói V2 đã lưu trên thiết bị đầu tiên.',
+            );
+          }
+        } else if (!readOnly && key.startsWith('v2:')) {
+          await put(id, path, bytes('KCV2'));
+        }
+      }
     } else {
       await put(rootId, rootPath, marker);
     }
@@ -96,7 +121,7 @@ class Archive {
       );
       await guard();
       await git.request(path, sealed: encoded);
-      used += plain.length + 44;
+      used += plain.length + (secret.startsWith("v2:") ? envelopeOverhead : 44);
       await git.check(false);
       remote = await git.request(path);
     }

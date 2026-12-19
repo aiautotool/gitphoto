@@ -1,3 +1,4 @@
+import 'security/key_ring.dart';
 import 'device_plan.dart';
 import 'smart_store.dart';
 import 'smart_jobs.dart';
@@ -22,6 +23,11 @@ const store = FlutterSecureStorage(
   iOptions: IOSOptions(
     accessibility: KeychainAccessibility.first_unlock_this_device,
   ),
+);
+final journal = KeyJournal(
+  (s) => store.read(key: s),
+  (s, v) => store.write(key: s, value: v),
+  (s) => store.delete(key: s),
 );
 const task = 'com.example.kctVault.backup';
 final prefs = SharedPreferencesAsync();
@@ -179,7 +185,7 @@ Future<bool> syncLibrary(
     final settings = jsonDecode(config);
     final repo = settings['repo'] as String;
     final identity = settings['id'] as int;
-    final key = await store.read(key: 'key.$identity');
+    final key = await journal.load(identity);
     if (key == null) throw GitFailure('Thiếu khóa khôi phục.');
     final perm = await PhotoManager.getPermissionState(
       requestOption: const PermissionRequestOption(),

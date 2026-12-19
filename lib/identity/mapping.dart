@@ -15,10 +15,21 @@ class LinkedGoogleAccount {
       throw const FormatException();
     }
   }
-  String encode() => jsonEncode({'version': 2, 'sub': subject, 'email': email});
+  static const issuer = 'https://accounts.google.com';
+  factory LinkedGoogleAccount.verified(String sdkId, Map info) {
+    if (info['sub'] != sdkId || info['email_verified'] != true) {
+      throw StateError('Google identity mismatch');
+    }
+    return LinkedGoogleAccount(sdkId, info['email']);
+  }
+  String encode() =>
+      jsonEncode({'version': 3, 'iss': issuer, 'sub': subject, 'email': email});
   factory LinkedGoogleAccount.decode(String raw) {
     final data = jsonDecode(raw);
-    if (data['version'] != 2) throw const FormatException();
+    if (data['version'] != 2 &&
+        !(data['version'] == 3 && data['iss'] == issuer)) {
+      throw const FormatException();
+    }
     return LinkedGoogleAccount(data['sub'], data['email']);
   }
 }

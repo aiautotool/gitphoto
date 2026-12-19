@@ -1,3 +1,4 @@
+import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -11,7 +12,7 @@ Future<String?> currentSlot() async {
   final raw = await selected();
   if (raw == null) return null;
   final id = jsonDecode(raw)['id'] as int;
-  final key = await store.read(key: 'key.$id');
+  final key = await journal.load(id);
   return key == null ? null : mappingSlot(id, key);
 }
 
@@ -79,7 +80,27 @@ class _GoogleTileState extends State<GoogleTile> {
           rethrow;
         }
         final user = await GoogleSignIn.instance.authenticate();
-        next = LinkedGoogleAccount(user.id, user.email);
+        const scopes = ['openid', 'email'];
+        final client = user.authorizationClient;
+        final grant =
+            await client.authorizationForScopes(scopes) ??
+            await client.authorizeScopes(scopes);
+        final req = http.Request(
+          'GET',
+          Uri.https('openidconnect.googleapis.com', '/v1/userinfo'),
+        )..followRedirects = false;
+        req.headers['Authorization'] = 'Bearer ${grant.accessToken}';
+        final response = await req
+            .send()
+            .then(http.Response.fromStream)
+            .timeout(const Duration(seconds: 20));
+        if (response.statusCode != 200) {
+          throw StateError('Google verification failed');
+        }
+        next = LinkedGoogleAccount.verified(
+          user.id,
+          jsonDecode(utf8.decode(response.bodyBytes)),
+        );
       }
       if (!mounted || locked.value) return;
       final ok = await showDialog<bool>(

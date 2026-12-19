@@ -44,6 +44,7 @@ class _KeyScreenState extends State<KeyScreen> {
   static const channel = MethodChannel('kcv/keys');
   String? repo;
   int? id;
+  bool modern = false;
   bool hasKey = false, busy = true, imported = false;
   String status = 'Đang đọc cấu hình…';
   @override
@@ -57,7 +58,9 @@ class _KeyScreenState extends State<KeyScreen> {
       final config = jsonDecode(await selected() ?? '{}');
       repo = widget.repo ?? config['repo'];
       id = widget.id ?? config['id'];
-      hasKey = id != null && await store.read(key: 'key.$id') != null;
+      final local = id == null ? null : await journal.load(id!);
+      hasKey = local != null;
+      modern = local?.startsWith("v2:") == true;
       status = id == null
           ? 'Đăng nhập GitHub trong tab Sao lưu và chọn kho. Nếu là kho cũ, chọn Nhập tệp khóa.'
           : '';
@@ -125,7 +128,7 @@ class _KeyScreenState extends State<KeyScreen> {
         update('Đã hủy. Không thay đổi khóa.');
         return;
       }
-      final stored = await store.read(key: 'key.$identity');
+      final stored = await journal.load(identity);
       if (exporting) {
         if (stored == null) throw GitFailure('Không có khóa trên thiết bị.');
         update('Đang mã hóa bản sao khóa…');
@@ -152,7 +155,11 @@ class _KeyScreenState extends State<KeyScreen> {
         );
         return;
       }
-      if (stored != candidate) {
+      if (stored?.startsWith('v2:') == true &&
+          !stored!.startsWith('v2:$candidate:')) {
+        throw GitFailure('Không ghi đè kho V2 bằng khóa khác.');
+      }
+      if (stored != candidate && stored?.startsWith('v2:$candidate:') != true) {
         final yes = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -176,7 +183,7 @@ class _KeyScreenState extends State<KeyScreen> {
           update('Đã hủy nhập khóa.');
           return;
         }
-        if (await store.read(key: 'key.$identity') != stored) {
+        if (await journal.load(identity) != stored) {
           throw GitFailure('Khóa trên máy đã thay đổi. Vui lòng thử lại.');
         }
         if (stored != null) {
@@ -186,7 +193,7 @@ class _KeyScreenState extends State<KeyScreen> {
           );
         }
         await store.write(key: 'key.$identity', value: candidate);
-        if (await store.read(key: 'key.$identity') != candidate) {
+        if (await journal.load(identity) != candidate) {
           throw GitFailure('Không xác nhận được thao tác lưu vào Keychain.');
         }
       }
@@ -248,13 +255,15 @@ class _KeyScreenState extends State<KeyScreen> {
               style: TextStyle(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 22),
-            if (hasKey)
+            if (modern)
+              const Text("Kho V2 · Xuất gói khóa trong Trung tâm bảo mật."),
+            if (hasKey && !modern)
               FilledButton.icon(
                 onPressed: busy ? null : () => handle(KeyAction.export),
                 icon: const Icon(Icons.ios_share),
                 label: const Text('Xuất tệp khóa'),
               ),
-            if (id != null) ...[
+            if (id != null && !modern) ...[
               OutlinedButton.icon(
                 onPressed: busy ? null : () => handle(KeyAction.check),
                 icon: const Icon(Icons.verified_user_outlined),

@@ -1,3 +1,4 @@
+import 'security/center.dart';
 import 'design_system/vault_theme.dart';
 import 'vault_settings.dart';
 import 'vault_design.dart';
@@ -261,6 +262,19 @@ class _BackupPanelState extends State<BackupPanel> with WidgetsBindingObserver {
     );
     if (!mounted || now != attempt) return;
     step('Lưu phiên đăng nhập');
+    final current =
+        await store.read(key: 'auto') ?? await store.read(key: 'selected');
+    if (current != null) {
+      final config = jsonDecode(current);
+      final git = GitHub(config['repo'], auth['access_token'], client)
+        ..identity = config['id'];
+      await git.check(await store.read(key: 'auto') != null);
+      final key = await journal.load(config['id']);
+      if (key != null) {
+        await Archive(git, key, () async => true, readOnly: true).verifyRoot();
+      }
+    }
+    if (!mounted || now != attempt) return;
     await saveAuth(auth);
     await store.delete(key: 'pending');
     code = null;
@@ -274,7 +288,7 @@ class _BackupPanelState extends State<BackupPanel> with WidgetsBindingObserver {
     final git = GitHub(full, await tokenFor(api), client);
     await git.check(true);
     final id = git.identity!;
-    final previous = await store.read(key: 'key.$id');
+    final previous = await journal.load(id);
     step('Kiểm tra kho đã mã hóa');
     final existing = await readMaybe(git, rootPath) != null;
     final needKey = existing && previous == null;
@@ -293,6 +307,12 @@ class _BackupPanelState extends State<BackupPanel> with WidgetsBindingObserver {
                 'Gửi toàn bộ ảnh và video được cấp quyền, kể cả mục mới, đến $full. Có thể dùng dữ liệu di động và tải bản gốc từ iCloud.',
               ),
               const SizedBox(height: 14),
+              if (needKey)
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.pop(ctx, 'v2'),
+                  icon: const Icon(Icons.shield_outlined),
+                  label: const Text('Nhập gói khóa V2'),
+                ),
               if (existing && Platform.isIOS)
                 OutlinedButton.icon(
                   onPressed: () => Navigator.pop(ctx, 'file'),
@@ -341,12 +361,14 @@ class _BackupPanelState extends State<BackupPanel> with WidgetsBindingObserver {
         ],
       ),
     );
-    if (yes == 'file') {
+    if (yes == 'file' || yes == 'v2') {
       if (!mounted) return;
       final unlocked = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
-          builder: (_) => KeyScreen(repo: full, id: id),
+          builder: (_) => yes == 'v2'
+              ? SecurityCenter(repo: full, id: id)
+              : KeyScreen(repo: full, id: id),
         ),
       );
       if (unlocked == true) {
@@ -369,11 +391,18 @@ class _BackupPanelState extends State<BackupPanel> with WidgetsBindingObserver {
       return;
     }
     step('Xác minh khóa khôi phục');
+    if (previous == null && key.startsWith('v2:')) {
+      throw const FormatException();
+    }
     Kcv.decode(key);
-    if (!existing) await store.write(key: 'key.$id', value: key);
+    if (!existing && previous == null) {
+      await store.write(key: 'key.$id', value: key);
+    }
     step(existing ? 'Mở kho đã có' : 'Khởi tạo kho mã hóa');
     await Archive(git, key, () async => true).verifyRoot(create: !existing);
-    await store.write(key: 'key.$id', value: key);
+    if (existing && previous == null) {
+      await store.write(key: 'key.$id', value: key);
+    }
     await store.write(
       key: 'auto',
       value: jsonEncode({'repo': full, 'id': id, 'session': newId()}),
@@ -467,6 +496,23 @@ class _BackupPanelState extends State<BackupPanel> with WidgetsBindingObserver {
             retry: action ? null : sync,
             pause: busy ? null : () => run(pause),
           ),
+        ListTile(
+          leading: const Icon(Icons.shield_outlined),
+          title: const Text('Trung tâm bảo mật'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: action
+              ? null
+              : () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => SecurityCenter(
+                      reconnect: () {
+                        if (mounted) run(login);
+                      },
+                    ),
+                  ),
+                ),
+        ),
         if (repo != null && widget.visible)
           GroupBox([
             StorageSummary(key: ValueKey((repo, working)), repo: repo!),
@@ -511,7 +557,7 @@ class _BackupPanelState extends State<BackupPanel> with WidgetsBindingObserver {
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
                 const SizedBox(height: 8),
-                if (user == null) ...[
+                if (user == null || code != null) ...[
                   const Text(
                     'Dán mã đã sao chép trên GitHub. Quyền repo có thể cho phép truy cập các kho khác.',
                   ),

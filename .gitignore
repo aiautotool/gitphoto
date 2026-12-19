@@ -46,6 +46,7 @@ app.*.map.json
 
 # Vault exports, Takeout archives and local credentials
 *.kcvkey
+*.kcv2
 *.kcv
 *.zip
 *.p12

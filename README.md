@@ -1,4 +1,6 @@
-# KCT Vault · 0.8.5
+# KCT Vault · 0.8.6
+
+[Quản lý khóa V2](docs/Key-Management-V2.md) là bản thử nghiệm tự chọn trong **Vault → Trung tâm bảo mật**. Lưu gói V2 và mã khôi phục riêng trước khi nâng cấp. Thiết bị dùng bản cũ sẽ không đọc được dữ liệu V2.
 
 [Identity Foundation P0](docs/Identity-Foundation.md) bổ sung liên kết Google theo từng kho trên thiết bị. Đăng nhập Google không thay thế khóa khôi phục. Bản thử nghiệm cần xác nhận cấu hình OAuth của KCT Vault trước khi đăng nhập thật.
 

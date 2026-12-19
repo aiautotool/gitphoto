@@ -1,3 +1,4 @@
+import 'security/key_ring.dart';
 import 'app/search_service.dart';
 import 'memories/portable.dart';
 import 'dart:convert';
@@ -23,6 +24,7 @@ class PortableSearch extends StatefulWidget {
 }
 
 class _PortableSearchState extends State<PortableSearch> {
+  late String sessionKey = widget.secret;
   final client = http.Client();
   late final api = GitHub(widget.repo, widget.token, client);
   final search = TextEditingController();
@@ -50,13 +52,62 @@ class _PortableSearchState extends State<PortableSearch> {
 
   Future<void> load() async {
     try {
+      if (sessionKey.length > 100) {
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted) return;
+        var value = '';
+        final credential = await showDialog<(String, bool)>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Mở gói khóa V2'),
+            content: TextField(
+              obscureText: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              onChanged: (v) => value = v,
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Hủy'),
+              ),
+              for (final recovery in [false, true])
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, (value, recovery)),
+                  child: Text(recovery ? 'Mã khôi phục' : 'Mật khẩu'),
+                ),
+            ],
+          ),
+        );
+        if (credential == null || !mounted) {
+          note = 'Đã hủy mở kho.';
+          return;
+        }
+        final (ring, master) = await KeyRing.restore(
+          sessionKey,
+          credential.$1,
+          recovery: credential.$2,
+        );
+        sessionKey = await ring.runtimeKey(master);
+      }
+      if (!mounted) return;
       final tree = await api.tree();
       final root = await Kcv(
         rootId,
-        widget.secret,
+        sessionKey,
       ).open(await api.request(rootPath));
       if (utf8.decode(root) != 'KCT Vault 1/${api.identity}') {
         throw const FormatException();
+      }
+      final marker = fingerprint(sessionKey, 'keycheck/v2');
+      final checkPath = api.path(marker);
+      if (tree.containsKey(checkPath.substring('/contents/'.length))) {
+        final check = await api.request(checkPath);
+        if (check.length < 5 ||
+            check[4] != 2 ||
+            utf8.decode(await Kcv(marker, sessionKey).open(check)) != 'KCV2') {
+          throw const FormatException();
+        }
       }
       final events = <Map>[];
       for (final path in tree.keys) {
@@ -66,8 +117,8 @@ class _PortableSearchState extends State<PortableSearch> {
         if (recordPath(id) != '/contents/$path') continue;
         final blob = await api.request(recordPath(id));
         final plain = await Kcv(
-          recordKey(widget.secret, id),
-          widget.secret,
+          recordKey(sessionKey, id),
+          sessionKey,
         ).open(blob);
         final m = jsonDecode(utf8.decode(plain));
         if (m['v'] == 1) events.add({...m as Map, 'event': id});
@@ -88,7 +139,7 @@ class _PortableSearchState extends State<PortableSearch> {
       for (final id in catalogIds(tree)) {
         if (!mounted) return;
         media[id] = await decodeManifest(
-          widget.secret,
+          sessionKey,
           id,
           await api.request(catalogPath(id)),
         );
@@ -96,6 +147,9 @@ class _PortableSearchState extends State<PortableSearch> {
       note =
           'Đã mở ${media.length} mục · Tìm kiếm cục bộ. Trình phân loại ảnh chưa bật trên phiên bản này.';
     } catch (_) {
+      media.clear();
+      labels.clear();
+      rules.clear();
       note =
           'Không mở được toàn bộ danh mục. Kiểm tra khóa, kho private và quyền đọc.';
     } finally {
@@ -162,7 +216,7 @@ class _PortableSearchState extends State<PortableSearch> {
         'yes': change.$2,
       };
       final rid = newId();
-      final codec = Kcv(recordKey(widget.secret, rid), widget.secret);
+      final codec = Kcv(recordKey(sessionKey, rid), sessionKey);
       final path = recordPath(rid);
       await api.check(true);
       final plain = utf8.decode(recordBytes(event));
@@ -225,7 +279,7 @@ class _PortableSearchState extends State<PortableSearch> {
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => SavedReader(api, widget.secret, media),
+                  builder: (_) => SavedReader(api, sessionKey, media),
                 ),
               ),
             ),

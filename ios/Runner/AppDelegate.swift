@@ -529,9 +529,12 @@ private final class KeyDocuments: NSObject, UIDocumentPickerDelegate {
     }
     while let next = host.presentedViewController { host = next }
     let picker: UIDocumentPickerViewController
-    if call.method == "export", let payload = call.arguments as? FlutterStandardTypedData, payload.data.count == 89 {
+    if let payload = call.arguments as? FlutterStandardTypedData,
+       (call.method == "export" && payload.data.count == 89) ||
+       (call.method == "exportV2" && (100...8192).contains(payload.data.count)) {
       let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-      let url = dir.appendingPathComponent("KCT-Vault-\(UUID().uuidString.prefix(8)).kcvkey")
+      let ext = call.method == "exportV2" ? "kcv2" : "kcvkey"
+      let url = dir.appendingPathComponent("KCT-Vault-\(UUID().uuidString.prefix(8)).\(ext)")
       do {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try payload.data.write(to: url, options: [.atomic, .completeFileProtection])
