@@ -1,3 +1,4 @@
+import '../intelligence/assistant.dart';
 import '../sync.dart' show libraryChanged;
 import 'transfer.dart';
 import 'dart:async';
@@ -375,6 +376,19 @@ class _MemoryHomeState extends State<MemoryHome> {
         appBar: AppBar(
           title: const Text('Kỷ niệm'),
           actions: [
+            if (m.enabled)
+              IconButton(
+                tooltip: 'Hỏi KCT Vault',
+                icon: const Icon(Icons.manage_search),
+                onPressed: m.running
+                    ? null
+                    : () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => Assistant(m, widget.backup),
+                        ),
+                      ),
+              ),
             if (m.enabled)
               IconButton(
                 tooltip: 'Làm mới',

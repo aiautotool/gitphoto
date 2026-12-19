@@ -1,3 +1,4 @@
+import '../intelligence/index.dart';
 import '../learning/engine.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -18,7 +19,9 @@ import '../tags.dart';
 import 'engine.dart';
 import 'database.dart';
 
-Future<({int quality, int hash})> qualityOf(Uint8List raw) async {
+Future<({int quality, int hash, Vector colors})> qualityOf(
+  Uint8List raw,
+) async {
   final codec = await ui.instantiateImageCodec(
     raw,
     targetHeight: 32,
@@ -30,7 +33,9 @@ Future<({int quality, int hash})> qualityOf(Uint8List raw) async {
       final data = await frame.image.toByteData(
         format: ui.ImageByteFormat.rawRgba,
       );
-      return inspectFrame(data!.buffer.asUint8List());
+      final raw = data!.buffer.asUint8List();
+      final score = inspectFrame(raw);
+      return (quality: score.quality, hash: score.hash, colors: colors(raw));
     } finally {
       frame.image.dispose();
     }
@@ -63,6 +68,8 @@ class MemoryLibrary extends ChangeNotifier {
   final MemoryDb db;
   MemoryLibrary(this.store) : db = MemoryDb.open(store.dir, store.key);
   final frames = <String, FrameInfo>{};
+  final features = <String, Vector>{};
+  final edits = <String, Map<String, bool>>{};
   final assets = <String, AssetEntity>{};
   final remote = <String, String>{};
   final names = <String, String>{};
@@ -217,6 +224,8 @@ class MemoryLibrary extends ChangeNotifier {
         if (e['kind'] != 'rule') (labels[e['asset']] ??= Labels()).apply(e);
       }
       if (stop()) return;
+      features.clear();
+      edits.clear();
       frames.clear();
       assets.clear();
       remote.clear();
@@ -282,7 +291,7 @@ class MemoryLibrary extends ChangeNotifier {
               point == null || point.latitude == 0 && point.longitude == 0
               ? null
               : '${point.latitude.toStringAsFixed(1)},${point.longitude.toStringAsFixed(1)}';
-          final key = 'quality/1/$tag';
+          final key = 'quality/2/$tag';
           var stats = await db.getRecord(key);
           if (stats == null) {
             try {
@@ -291,7 +300,11 @@ class MemoryLibrary extends ChangeNotifier {
                   (rid == null ? null : await cache?.thumb(rid));
               if (raw == null) continue;
               final score = await qualityOf(raw);
-              stats = {'q': score.quality, 'h': score.hash};
+              stats = {
+                'q': score.quality,
+                'h': score.hash,
+                'colors': score.colors,
+              };
               writes[key] = stats;
             } catch (_) {
               continue;
@@ -308,6 +321,12 @@ class MemoryLibrary extends ChangeNotifier {
             quality: stats['q'],
             hash: stats['h'],
           );
+          final label = labels[rid] ?? labels[local];
+          edits[id] = {...?label?.edits};
+          features[id] = {
+            ...Map<String, double>.from(stats['colors']),
+            ...?label?.scores,
+          };
           frames[id] = f;
           assets[id] = a;
           if (rid != null) remote[id] = rid;

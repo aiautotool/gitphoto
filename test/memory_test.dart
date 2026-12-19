@@ -76,6 +76,11 @@ void main() {
     final key = base64Url.encode(randomBytes(32));
     var db = MemoryDb(key, NativeDatabase(file));
     await db.save('profile', {'title': 'never-plaintext'});
+    await db.save('adaptive/v1', {
+      'samples': [
+        ['opaque', 'private-concept', true],
+      ],
+    });
     await expectLater(
       db.transaction(() async {
         await db.save('profile', {'title': 'changed'});
@@ -88,7 +93,15 @@ void main() {
       latin1.decode(await file.readAsBytes()),
       isNot(contains('never-plaintext')),
     );
+    expect(
+      latin1.decode(await file.readAsBytes()),
+      isNot(contains('private-concept')),
+    );
     db = MemoryDb(key, NativeDatabase(file));
+    expect(
+      (await db.getRecord('adaptive/v1'))!['samples'][0][1],
+      'private-concept',
+    );
     expect((await db.getRecord('profile'))!['title'], 'never-plaintext');
     await db.close();
   });
