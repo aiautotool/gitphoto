@@ -31,7 +31,7 @@ class GitHub {
     if (body != null) {
       if (query != null ||
           !RegExp(
-            r'^/contents/(?:\.kcv/root|(?:objects|\.kcv/(?:catalog|previews|records))/[a-f0-9]{2}/[a-f0-9]{32})\.kcv$',
+            r'^/contents/(?:\.kcv/root|(?:objects|\.kcv/(?:catalog|previews|records|memories))/[a-f0-9]{2}/[a-f0-9]{32})\.kcv$',
           ).hasMatch(path)) {
         throw const FormatException();
       }

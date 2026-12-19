@@ -1,3 +1,4 @@
+import 'transfer.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -492,6 +493,7 @@ class MemoryOptions extends StatelessWidget {
               ),
           ]),
           if (m.enabled) ...[
+            if (m.cache != null) SyncStories(m),
             if (Platform.isIOS)
               GroupBox([
                 SwitchListTile.adaptive(
