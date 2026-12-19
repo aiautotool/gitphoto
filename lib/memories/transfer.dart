@@ -1,4 +1,5 @@
-import 'dart:convert';
+import 'envelope.dart';
+export 'envelope.dart';
 import 'package:flutter/material.dart';
 import '../backup.dart';
 import '../cloud_status.dart';
@@ -8,12 +9,6 @@ import '../vault_design.dart';
 import 'library.dart';
 import 'engine.dart';
 import 'reminders.dart';
-
-String memoryPath(String id) =>
-    '/contents/.kcv/memories/${id.substring(0, 2)}/$id.kcv';
-String memoryKey(String key, String id) => fingerprint(key, 'memories/v1/$id');
-String revision(String key, Map data) =>
-    fingerprint(key, 'memories/revision/${jsonEncode(data)}');
 
 Future<void> writeRevision(Archive archive, Map payload) async {
   final id = revision(archive.key, payload);
@@ -27,18 +22,7 @@ Future<void> writeRevision(Archive archive, Map payload) async {
 Future<Map> readRevision(Archive archive, String id, String sha) async {
   parseId(id);
   final blob = await archive.git.request(memoryPath(id));
-  if (gitBlobSha(blob) != sha) throw const FormatException();
-  final data =
-      jsonDecode(
-            utf8.decode(
-              await Kcv(memoryKey(archive.key, id), archive.key).open(blob),
-            ),
-          )
-          as Map;
-  if (data['v'] != 1 || revision(archive.key, data) != id) {
-    throw const FormatException();
-  }
-  return data;
+  return decodeRevision(archive.key, id, sha, blob);
 }
 
 // Explicit, immutable snapshots. Conflicts retain both versions.

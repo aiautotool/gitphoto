@@ -1,3 +1,4 @@
+import 'memories/portable.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -204,7 +205,22 @@ class _PortableSearchState extends State<PortableSearch> {
         );
     final tags = labels.values.expand((l) => l.tags).toSet();
     return Scaffold(
-      appBar: AppBar(title: const Text('Tìm trong Vault')),
+      appBar: AppBar(
+        title: const Text('Tìm trong Vault'),
+        actions: [
+          if (!busy && media.isNotEmpty)
+            IconButton(
+              tooltip: 'Kỷ niệm đã lưu',
+              icon: const Icon(Icons.auto_awesome),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => SavedReader(api, widget.secret, media),
+                ),
+              ),
+            ),
+        ],
+      ),
       body: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
