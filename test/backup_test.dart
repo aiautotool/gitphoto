@@ -12,13 +12,41 @@ import 'package:kct_vault/github.dart';
 import 'package:kct_vault/kcv.dart';
 
 void main() {
-  test('1 GB per original, independent of total repository bytes', () async {
+  test('video chunks are strictly below 500 MB including encryption', () {
+    for (final n in [
+      1,
+      limit - 1,
+      limit,
+      limit + 1,
+      499999999,
+      500000000,
+      500000001,
+      1000000001,
+      1073741825,
+      4294967297,
+    ]) {
+      expect(exceedsUploadLimit(n, video: true), false);
+      final count = partCount(n);
+      int sum = 0;
+      for (int i = 0; i < count; i++) {
+        final bytes = partSize(n, i);
+        expect(bytes + 44, lessThan(500000000));
+        expect(bytes, greaterThan(0));
+        sum += bytes;
+      }
+      expect(sum, n);
+    }
+    expect(partCount(500000001), 60);
+    expect(() => partCount(0), throwsFormatException);
+    expect(() => partCount(maxVideoBytes + 1), throwsFormatException);
+  });
+  test('1 GB per still image, independent of total repository bytes', () async {
     expect(exceedsUploadLimit(1000000000), isFalse);
     expect(exceedsUploadLimit(1000000001), isTrue);
     expect(maxRestoreBytes, greaterThanOrEqualTo(1073741824));
     final dir = await Directory.systemTemp.createTemp();
     addTearDown(() => dir.delete(recursive: true));
-    final oversized = File('${dir.path}/large.mov');
+    final oversized = File('${dir.path}/large.jpg');
     final handle = await oversized.open(mode: FileMode.write);
     await handle.truncate(1000000001);
     await handle.close();
@@ -33,7 +61,7 @@ void main() {
       () async => true,
     );
     await expectLater(
-      vault.resource(oversized, 'large.mov'),
+      vault.resource(oversized, 'large.jpg'),
       throwsA(
         isA<FileSystemException>().having(
           (e) => e.message,
@@ -246,7 +274,17 @@ void main() {
     expect(await reader.audit(mid), limit + 1);
     final catalog = await reader.catalog(mid);
     final out = File('${dir.path}/restored.mov');
-    await reader.restoreFile(catalog['files'].first, out);
+    final received = <int>[];
+    await reader.restoreFile(
+      catalog['files'].first,
+      out,
+      video: true,
+      onProgress: (n, total) {
+        expect(total, limit + 1);
+        received.add(n);
+      },
+    );
+    expect(received, [limit, limit + 1]);
     expect(await out.length(), limit + 1);
     expect((await out.readAsBytes()).every((b) => b == 12), isTrue);
     final last = '/repos/o/r${git.path(resource['parts'].last)}';
@@ -260,6 +298,8 @@ void main() {
       reader.restoreFile(resource, out),
       throwsA(isA<GitFailure>()),
     );
+    expect(await out.length(), limit + 1);
+    expect(dir.listSync().where((f) => f.path.endsWith('.partial')), isEmpty);
     files[last] = lost;
     lost[30] ^= 1;
     await expectLater(reader.audit(mid), throwsA(anything));

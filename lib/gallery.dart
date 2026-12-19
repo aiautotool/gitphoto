@@ -1,3 +1,4 @@
+import 'dot/bubble.dart';
 import 'memories/screen.dart';
 export 'vault_lock.dart' show protectApp;
 import 'vault_design.dart';
@@ -145,296 +146,327 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: Column(
+        child: Stack(
+          fit: StackFit.expand,
           children: [
-            if (tab != 0)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 6, 12, 2),
-                child: Row(
-                  children: [
-                    Expanded(child: Brand(section: tab == 2 ? '' : 'Quản lý')),
-                    if (tab == 2)
-                      const Row(
-                        children: [
-                          Icon(Icons.lock_outline, size: 16),
-                          SizedBox(width: 4),
-                          Text(
-                            'Mã hóa đầu cuối',
-                            style: TextStyle(fontSize: 12),
+            Column(
+              children: [
+                if (tab != 0)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 6, 12, 2),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Brand(section: tab == 2 ? '' : 'Quản lý'),
+                        ),
+                        if (tab == 2)
+                          const Row(
+                            children: [
+                              Icon(Icons.lock_outline, size: 16),
+                              SizedBox(width: 4),
+                              Text(
+                                'Mã hóa đầu cuối',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ],
+                          )
+                        else if (tab == 1)
+                          IconButton(
+                            tooltip: 'Cài đặt',
+                            onPressed: () => setState(() => tab = 3),
+                            icon: const Icon(Icons.settings_outlined),
                           ),
-                        ],
-                      )
-                    else if (tab == 1)
-                      IconButton(
-                        tooltip: 'Cài đặt',
-                        onPressed: () => setState(() => tab = 3),
-                        icon: const Icon(Icons.settings_outlined),
-                      ),
-                  ],
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 8, 10, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      ['Thư viện', 'Album', 'Sao lưu', 'Cài đặt'][tab],
-                      style: const TextStyle(
-                        fontSize: 34,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -1.2,
-                      ),
+                      ],
                     ),
                   ),
-                  if (tab == 1)
-                    IconButton(
-                      tooltip: 'Tìm ảnh',
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => SmartScreen(showBackup: showBackup),
-                        ),
-                      ),
-                      icon: const Icon(Icons.search, color: teal),
-                    ),
-                  if (tab < 2)
-                    IconButton(
-                      tooltip: tab == 1
-                          ? 'Album thông minh'
-                          : 'Tìm kiếm trên máy',
-                      icon: Icon(
-                        tab == 1
-                            ? Icons.auto_awesome_motion_outlined
-                            : Icons.search,
-                        color: teal,
-                      ),
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => SmartScreen(
-                            albums: tab == 1,
-                            showBackup: showBackup,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 8, 10, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          ['Thư viện', 'Album', 'Sao lưu', 'Cài đặt'][tab],
+                          style: const TextStyle(
+                            fontSize: 34,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -1.2,
                           ),
                         ),
                       ),
-                    ),
-                  if (limited && tab < 2 && !(tab == 0 && remote))
-                    TextButton(
-                      onPressed: manage,
-                      child: const Text('Chọn thêm'),
-                    ),
-                  if (tab < 2 && !(tab == 0 && remote))
-                    IconButton(
-                      tooltip: 'Tải lại',
-                      onPressed: loading ? null : () => load(false),
-                      icon: const Icon(Icons.refresh_rounded, color: blue),
-                    ),
-                ],
-              ),
-            ),
-            if (tab == 0)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-                child: SegmentedButton<int>(
-                  showSelectedIcon: false,
-                  segments: [
-                    const ButtonSegment(value: 0, label: Text('Tất cả')),
-                    ButtonSegment(
-                      value: 1,
-                      icon: const Icon(Icons.phone_iphone),
-                      label: Text(Platform.isIOS ? 'iPhone' : 'Thiết bị'),
-                    ),
-                    const ButtonSegment(
-                      value: 2,
-                      icon: Icon(Icons.cloud_outlined),
-                      label: Text('GitHub'),
-                    ),
-                  ],
-                  selected: {source},
-                  onSelectionChanged: (v) => setState(() => source = v.first),
-                ),
-              ),
-            if (tab == 0 && !remote)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-                child: Wrap(
-                  spacing: 10,
-                  runSpacing: 3,
-                  children: [
-                    for (final pair in [
-                      (CloudState.saved, 'Đã sao lưu'),
-                      (CloudState.pending, 'Chưa sao lưu'),
-                      (CloudState.uploading, 'Đang tải'),
-                      (CloudState.failed, 'Lỗi'),
-                    ])
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          pair.$1.badge,
-                          const SizedBox(width: 3),
-                          Text(pair.$2, style: const TextStyle(fontSize: 11)),
-                        ],
-                      ),
-                  ],
-                ),
-              ),
-            MemoryShelf(key: memories, backup: showBackup, visible: tab == 0),
-            Expanded(
-              child: IndexedStack(
-                index: tab,
-                children: [
-                  if ((remote || (source == 0 && configured)) && tab == 0)
-                    RemoteLibrary(
-                      key: ValueKey((version, source)),
-                      album: remote ? null : root,
-                      showBackup: showBackup,
-                    )
-                  else if (root == null)
-                    empty
-                  else
-                    Grid(
-                      key: ValueKey(version),
-                      album: root,
-                      showBackup: showBackup,
-                    ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: root == null
-                            ? empty
-                            : GridView.builder(
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  2,
-                                  16,
-                                  18,
-                                ),
-                                gridDelegate:
-                                    const SliverGridDelegateWithMaxCrossAxisExtent(
-                                      maxCrossAxisExtent: 250,
-                                      childAspectRatio: .69,
-                                      crossAxisSpacing: 12,
-                                      mainAxisSpacing: 16,
-                                    ),
-                                itemCount: albums.length,
-                                itemBuilder: (_, i) {
-                                  final a = albums[i];
-                                  final name = a.isAll ? 'Tất cả ảnh' : a.name;
-                                  return AlbumCard(
-                                    title: name,
-                                    icon: a.isAll
-                                        ? Icons.photo_library_outlined
-                                        : Icons.folder_outlined,
-                                    open: () => Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => Scaffold(
-                                          appBar: AppBar(title: Text(name)),
-                                          body: SafeArea(
-                                            child: Grid(
-                                              album: a,
-                                              showBackup: showBackup,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    cover: FutureBuilder(
-                                      future: a.getAssetListPaged(
-                                        page: 0,
-                                        size: 1,
-                                      ),
-                                      builder: (_, s) {
-                                        final cover = s.data?.firstOrNull;
-                                        return cover == null
-                                            ? const ColoredBox(
-                                                color: Color(0x16008c95),
-                                                child: Icon(
-                                                  Icons.folder_outlined,
-                                                ),
-                                              )
-                                            : Thumb(
-                                                asset: cover,
-                                                key: ValueKey(cover.id),
-                                              );
-                                      },
-                                    ),
-                                    count: FutureBuilder(
-                                      future: a.assetCountAsync,
-                                      builder: (_, s) =>
-                                          Text('${s.data ?? "…"} mục'),
-                                    ),
-                                  );
-                                },
-                              ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
-                        child: FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: teal,
-                            foregroundColor: Colors.white,
-                            minimumSize: const Size.fromHeight(48),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(15),
+                      if (tab == 1)
+                        IconButton(
+                          tooltip: 'Tìm ảnh',
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  SmartScreen(showBackup: showBackup),
                             ),
+                          ),
+                          icon: const Icon(Icons.search, color: teal),
+                        ),
+                      if (tab < 2)
+                        IconButton(
+                          tooltip: tab == 1
+                              ? 'Album thông minh'
+                              : 'Tìm kiếm trên máy',
+                          icon: Icon(
+                            tab == 1
+                                ? Icons.auto_awesome_motion_outlined
+                                : Icons.search,
+                            color: teal,
                           ),
                           onPressed: () => Navigator.push(
                             context,
                             MaterialPageRoute(
                               builder: (_) => SmartScreen(
+                                albums: tab == 1,
                                 showBackup: showBackup,
-                                creating: true,
                               ),
                             ),
                           ),
-                          icon: const Icon(Icons.add),
-                          label: const Text(
-                            'Thêm album',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                            ),
-                          ),
                         ),
-                      ),
+                      if (limited && tab < 2 && !(tab == 0 && remote))
+                        TextButton(
+                          onPressed: manage,
+                          child: const Text('Chọn thêm'),
+                        ),
+                      if (tab < 2 && !(tab == 0 && remote))
+                        IconButton(
+                          tooltip: 'Tải lại',
+                          onPressed: loading ? null : () => load(false),
+                          icon: const Icon(Icons.refresh_rounded, color: blue),
+                        ),
                     ],
                   ),
-                  BackupPanel(
-                    visible: tab == 2,
-                    showBackup: showBackup,
-                    onSetup: () {
-                      if (mounted) {
-                        setState(() => tab = 2);
-                      }
-                    },
-                  ),
-                  if (tab == 3)
-                    VaultSettings(
-                      memories: () => memories.currentState?.open(),
-                      backup: showBackup,
-                      smart: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              SmartScreen(showBackup: showBackup, albums: true),
+                ),
+                if (tab == 0)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                    child: SegmentedButton<int>(
+                      showSelectedIcon: false,
+                      segments: [
+                        const ButtonSegment(value: 0, label: Text('Tất cả')),
+                        ButtonSegment(
+                          value: 1,
+                          icon: const Icon(Icons.phone_iphone),
+                          label: Text(Platform.isIOS ? 'iPhone' : 'Thiết bị'),
                         ),
+                        const ButtonSegment(
+                          value: 2,
+                          icon: Icon(Icons.cloud_outlined),
+                          label: Text('GitHub'),
+                        ),
+                      ],
+                      selected: {source},
+                      onSelectionChanged: (v) =>
+                          setState(() => source = v.first),
+                    ),
+                  ),
+                if (tab == 0 && !remote)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 3,
+                      children: [
+                        for (final pair in [
+                          (CloudState.saved, 'Đã sao lưu'),
+                          (CloudState.pending, 'Chưa sao lưu'),
+                          (CloudState.uploading, 'Đang tải'),
+                          (CloudState.failed, 'Lỗi'),
+                        ])
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              pair.$1.badge,
+                              const SizedBox(width: 3),
+                              Text(
+                                pair.$2,
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+                MemoryShelf(
+                  key: memories,
+                  backup: showBackup,
+                  visible: tab == 0,
+                ),
+                Expanded(
+                  child: IndexedStack(
+                    index: tab,
+                    children: [
+                      if ((remote || (source == 0 && configured)) && tab == 0)
+                        RemoteLibrary(
+                          key: ValueKey((version, source)),
+                          album: remote ? null : root,
+                          showBackup: showBackup,
+                        )
+                      else if (root == null)
+                        empty
+                      else
+                        Grid(
+                          key: ValueKey(version),
+                          album: root,
+                          showBackup: showBackup,
+                        ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: root == null
+                                ? empty
+                                : GridView.builder(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      2,
+                                      16,
+                                      18,
+                                    ),
+                                    gridDelegate:
+                                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                                          maxCrossAxisExtent: 250,
+                                          childAspectRatio: .69,
+                                          crossAxisSpacing: 12,
+                                          mainAxisSpacing: 16,
+                                        ),
+                                    itemCount: albums.length,
+                                    itemBuilder: (_, i) {
+                                      final a = albums[i];
+                                      final name = a.isAll
+                                          ? 'Tất cả ảnh'
+                                          : a.name;
+                                      return AlbumCard(
+                                        title: name,
+                                        icon: a.isAll
+                                            ? Icons.photo_library_outlined
+                                            : Icons.folder_outlined,
+                                        open: () => Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) => Scaffold(
+                                              appBar: AppBar(title: Text(name)),
+                                              body: SafeArea(
+                                                child: Grid(
+                                                  album: a,
+                                                  showBackup: showBackup,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        cover: FutureBuilder(
+                                          future: a.getAssetListPaged(
+                                            page: 0,
+                                            size: 1,
+                                          ),
+                                          builder: (_, s) {
+                                            final cover = s.data?.firstOrNull;
+                                            return cover == null
+                                                ? const ColoredBox(
+                                                    color: Color(0x16008c95),
+                                                    child: Icon(
+                                                      Icons.folder_outlined,
+                                                    ),
+                                                  )
+                                                : Thumb(
+                                                    asset: cover,
+                                                    key: ValueKey(cover.id),
+                                                  );
+                                          },
+                                        ),
+                                        count: FutureBuilder(
+                                          future: a.assetCountAsync,
+                                          builder: (_, s) =>
+                                              Text('${s.data ?? "…"} mục'),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+                            child: FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: teal,
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size.fromHeight(48),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(15),
+                                ),
+                              ),
+                              onPressed: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => SmartScreen(
+                                    showBackup: showBackup,
+                                    creating: true,
+                                  ),
+                                ),
+                              ),
+                              icon: const Icon(Icons.add),
+                              label: const Text(
+                                'Thêm album',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      advanced: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => widget.vault(null)),
+                      BackupPanel(
+                        visible: tab == 2,
+                        showBackup: showBackup,
+                        onSetup: () {
+                          if (mounted) {
+                            setState(() => tab = 2);
+                          }
+                        },
                       ),
-                      permission: denied
-                          ? 'Chưa cấp quyền'
-                          : limited
-                          ? 'Ảnh được chọn'
-                          : 'Quản lý trong cài đặt hệ thống',
-                    )
-                  else
-                    const SizedBox.shrink(),
-                ],
+                      if (tab == 3)
+                        VaultSettings(
+                          memories: () => memories.currentState?.open(),
+                          backup: showBackup,
+                          smart: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => SmartScreen(
+                                showBackup: showBackup,
+                                albums: true,
+                              ),
+                            ),
+                          ),
+                          advanced: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => widget.vault(null),
+                            ),
+                          ),
+                          permission: denied
+                              ? 'Chưa cấp quyền'
+                              : limited
+                              ? 'Ảnh được chọn'
+                              : 'Quản lý trong cài đặt hệ thống',
+                        )
+                      else
+                        const SizedBox.shrink(),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            DotBubble(
+              open: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      SmartScreen(showBackup: showBackup, dotFirst: true),
+                ),
               ),
             ),
           ],

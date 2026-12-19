@@ -122,7 +122,7 @@ Future<void> importGoogle({
         if (path == null) throw const FileSystemException();
         try {
           await vault.guard();
-          final cursor = 'cursor.priority2.${entry.value}';
+          final cursor = 'cursor.priority3.${entry.value}';
           int index = once == null ? (await prefs.getInt(cursor) ?? 0) : 0;
           final offset = index;
           oversized += await readTakeout(path, (item, total) async {
@@ -136,7 +136,11 @@ Future<void> importGoogle({
               secret,
               () async => previewBytes = await filePreview(file, item.type),
             );
-            final resource = await vault.resource(file, item.name);
+            final resource = await vault.resource(
+              file,
+              item.name,
+              video: item.type == 'video',
+            );
             final sig = signature(resource);
             var id = known[sig];
             if (id == null) {
@@ -197,7 +201,7 @@ Future<void> importGoogle({
       }
       await cache.trim();
       report(
-        'Hoàn tất · $added mới · $duplicate trùng · $missing thiếu ảnh thu nhỏ${oversized == 0 ? "" : " · Bỏ qua $oversized tệp vượt 1 GB"}',
+        'Hoàn tất · $added mới · $duplicate trùng · $missing thiếu ảnh thu nhỏ${oversized == 0 ? "" : " · Bỏ qua $oversized tệp quá lớn"}',
       );
     } finally {
       await prefs.setInt('used.$repo', vault.used);

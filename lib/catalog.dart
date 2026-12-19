@@ -6,7 +6,26 @@ import 'kcv.dart';
 const maxUploadBytes = 1000000000;
 // Older releases accepted files up to 1 GiB. Keep them readable.
 const maxRestoreBytes = 1024 * 1024 * 1024;
-bool exceedsUploadLimit(int bytes) => bytes > maxUploadBytes;
+// V1 stores each 32-character part ID as 35 bytes in its JSON array.
+// Leave room for the file name, dates, and an optional paired photo.
+const maxVideoParts = (limit - 65536) ~/ 35;
+const maxVideoBytes = maxVideoParts * limit;
+bool exceedsUploadLimit(int bytes, {bool video = false}) =>
+    bytes > (video ? maxVideoBytes : maxUploadBytes);
+
+int partCount(int size) {
+  if (size <= 0 || size > maxVideoBytes) throw const FormatException();
+  return 1 + (size - 1) ~/ limit;
+}
+
+int partSize(int size, int index) {
+  final count = partCount(size);
+  if (index < 0 || index >= count) {
+    throw RangeError.index(index, null, 'index', null, count);
+  }
+  return index == count - 1 ? size - index * limit : limit;
+}
+
 const rootId = '00000000000000000000000000000000';
 const rootPath = '/contents/.kcv/root.kcv';
 Uint8List bytes(String s) => Uint8List.fromList(utf8.encode(s));

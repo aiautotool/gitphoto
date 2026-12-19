@@ -248,19 +248,27 @@ import workmanager_apple
   }
 
   private static let visionQueue = DispatchQueue(label: "kcv.vision", qos: .utility)
-  private static func installConditions(_ registry: FlutterPluginRegistry) {
-    guard let registrar = registry.registrar(forPlugin: "KCVConditions") else { return }
-    FlutterMethodChannel(name: "kcv/vision", binaryMessenger: registrar.messenger())
-      .setMethodCallHandler { call, reply in
+  private static func visionPauseReason() -> String {
         let info = ProcessInfo.processInfo
         let battery = UIDevice.current
         let old = battery.isBatteryMonitoringEnabled
         battery.isBatteryMonitoringEnabled = true
         let low = battery.batteryState == .unplugged && battery.batteryLevel >= 0 && battery.batteryLevel < 0.15
+        let charging = battery.batteryState == .charging || battery.batteryState == .full
         battery.isBatteryMonitoringEnabled = old
-        let paused = low || info.isLowPowerModeEnabled || info.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+        let hot = info.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+        let deferred = info.isLowPowerModeEnabled && !charging && UIApplication.shared.applicationState == .background
+        let reason = hot ? "thermal" : low ? "battery" : deferred ? "background" : ""
+        return reason
+  }
+  private static func installConditions(_ registry: FlutterPluginRegistry) {
+    guard let registrar = registry.registrar(forPlugin: "KCVConditions") else { return }
+    FlutterMethodChannel(name: "kcv/vision", binaryMessenger: registrar.messenger())
+      .setMethodCallHandler { call, reply in
+        let reason = AppDelegate.visionPauseReason()
+        let paused = !reason.isEmpty
         if call.method == "status" {
-          reply(["paused":paused, "revision":VNClassifyImageRequest.defaultRevision]); return
+          reply(["paused":paused, "reason":reason, "revision":VNClassifyImageRequest.defaultRevision]); return
         }
         if call.method == "protect", let path = call.arguments as? String {
           var folder = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
@@ -376,14 +384,20 @@ import workmanager_apple
     AppDelegate.installConditions(engineBridge.pluginRegistry)
     // Optional on-device smoke test uses only the bundled icon, never Photos.
     if ProcessInfo.processInfo.environment["KCV_VISION_SMOKE"] == "1" {
+      let pause = AppDelegate.visionPauseReason()
+      let power = ProcessInfo.processInfo.isLowPowerModeEnabled
       AppDelegate.visionQueue.async {
         guard let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
         let destination = folder.appendingPathComponent("kcv-vision-smoke.txt")
         do {
+          guard pause.isEmpty else {
+            try "Paused \(pause)".write(to:destination,atomically:true,encoding:.utf8)
+            return
+          }
           let icon = Bundle.main.bundleURL.appendingPathComponent("KCTVault60x60@2x.png")
           _ = try AppDelegate.classify(Data(contentsOf: icon))
           _ = try AppDelegate.faceCandidates(Data(contentsOf: icon))
-          try "Vision + face detection OK, revision \(VNClassifyImageRequest.defaultRevision)".write(to: destination, atomically: true, encoding: .utf8)
+          try "Vision + face detection OK, lowPower=\(power), revision \(VNClassifyImageRequest.defaultRevision)".write(to: destination, atomically: true, encoding: .utf8)
         } catch {
           try? "Vision check failed".write(to: destination, atomically: true, encoding: .utf8)
         }

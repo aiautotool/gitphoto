@@ -169,6 +169,12 @@ class SmartStore {
   }
 }
 
+String visionPauseReason(Map? state) => switch (state?['reason']) {
+  'thermal' => 'Máy đang nóng. Thử lại khi máy nguội.',
+  'battery' => 'Pin dưới 15%. Hãy cắm sạc.',
+  'background' => 'Mở ứng dụng để tiếp tục khi đang tiết kiệm pin.',
+  _ => 'Không truy cập được Apple Vision.',
+};
 const vision = MethodChannel('kcv/vision');
 Future<Map?> visionStatus() async {
   if (!Platform.isIOS) return null;

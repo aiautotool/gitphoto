@@ -1,5 +1,21 @@
 # KCT Vault
 
+## 0.8.3+28
+
+- Cho phép sao lưu video trên 1 GB từ thư viện và Google Takeout. Mỗi video giữ một mục và một ảnh đại diện.
+- Hiện tiến độ tải của cả video. Khi thiếu khối hoặc xác minh thất bại, bỏ tệp tạm và giữ nguyên bản đã tải trước đó.
+
+## 0.8.2+27
+
+- Thêm bong bóng Dot kéo được trên bốn tab chính. Chạm để mở trực tiếp cuộc trò chuyện.
+
+- Album Người tự gom các khuôn mặt tương tự trên iPhone, hiện số ảnh và hỗ trợ xác nhận nhiều ảnh. Lưu các lựa chọn tách riêng trong chỉ mục mã hóa trên máy.
+
+## 0.8.1+26
+
+- Sửa lỗi chế độ tiết kiệm pin chặn Kỷ niệm, nhóm người và phân loại khi đang sạc hoặc mở app. Phân biệt pin yếu, nhiệt độ và lỗi Vision.
+- Thêm Dot Mini vào Tìm ảnh và Album, hỗ trợ bộ lọc nhiều lượt, tạo album có xác nhận, kiểm tra dấu sao lưu, sở thích và nhật ký mã hóa cục bộ.
+
 ## Chưa phát hành · Adaptive V3
 
 - Thêm Hỏi KCT Vault, học mẫu dương và âm, hoàn tác và xóa phản hồi trên máy. [Xem đánh giá](docs/AI-Architecture.md).

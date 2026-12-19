@@ -1,3 +1,5 @@
+import 'face_groups.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:io';
@@ -46,6 +48,183 @@ class _PeopleScreenState extends State<PeopleScreen>
   String? group, anchor;
   final search = TextEditingController();
   bool closed = false;
+  List<List<String>> clusters = [];
+  int generation = 0;
+  Future<void> regroup() async {
+    final index = library;
+    if (index == null || closed) return;
+    final token = ++generation;
+    final rows = <FacePrint>[];
+    final singles = <List<String>>[];
+    for (final f in index.samples.values) {
+      if (index.links.containsKey(f.id) || index.ignored.contains(f.id)) {
+        continue;
+      }
+      if (index.separated.contains(f.id)) {
+        singles.add([f.id]);
+        continue;
+      }
+      rows.add((
+        id: f.id,
+        asset: f.asset,
+        revision: f.revision,
+        vector: f.vector,
+      ));
+    }
+    try {
+      final groups = await compute(groupPortraits, rows);
+      if (!closed && library == index && generation == token) {
+        clusters = [...groups, ...singles];
+      }
+    } catch (_) {
+      if (!closed && library == index && generation == token) {
+        clusters = [
+          for (final f in rows) [f.id],
+          ...singles,
+        ];
+        status = 'Chưa gom được các khuôn mặt.';
+      }
+    }
+  }
+
+  Future<void> review(List<String> ids) async {
+    final index = library!;
+    final selected = ids.toSet();
+    String? target;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) {
+          final occupied = {
+            for (final f in index.samples.values)
+              if (target != null && index.links[f.id] == target) f.asset,
+          };
+          bool allowed(String id) =>
+              target == null ||
+              (!occupied.contains(index.samples[id]!.asset) &&
+                  !index.rejected.contains('$id/$target'));
+          final valid = selected.where(allowed).length;
+          return SafeArea(
+            child: FractionallySizedBox(
+              heightFactor: .8,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  children: [
+                    Text(
+                      'Có thể cùng một người',
+                      style: Theme.of(ctx).textTheme.titleLarge,
+                    ),
+                    DropdownButton<String>(
+                      isExpanded: true,
+                      value: target ?? '',
+                      items: [
+                        const DropdownMenuItem(
+                          value: '',
+                          child: Text('Đặt tên mới'),
+                        ),
+                        for (final e in index.names.entries)
+                          DropdownMenuItem(value: e.key, child: Text(e.value)),
+                      ],
+                      onChanged: (v) =>
+                          update(() => target = v == '' ? null : v),
+                    ),
+                    Expanded(
+                      child: GridView.builder(
+                        itemCount: ids.length,
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 3,
+                              crossAxisSpacing: 10,
+                              mainAxisSpacing: 10,
+                            ),
+                        itemBuilder: (_, i) {
+                          final id = ids[i], f = index.samples[id]!;
+                          return InkWell(
+                            onLongPress: () => widget.open(photos[f.asset]!),
+                            onTap: !allowed(id)
+                                ? null
+                                : () => update(() {
+                                    if (!selected.add(id)) selected.remove(id);
+                                  }),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                portrait(f),
+                                Positioned(
+                                  right: 1,
+                                  bottom: 1,
+                                  child: CircleAvatar(
+                                    radius: 14,
+                                    backgroundColor: !allowed(id)
+                                        ? Colors.grey
+                                        : selected.contains(id)
+                                        ? Colors.teal
+                                        : Colors.black54,
+                                    child: Icon(
+                                      !allowed(id)
+                                          ? Icons.block
+                                          : selected.contains(id)
+                                          ? Icons.check
+                                          : Icons.remove,
+                                      color: Colors.white,
+                                      size: 18,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    if (selected.length < ids.length)
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, 'split'),
+                        child: Text(
+                          'Tách ${ids.length - selected.length} ảnh bỏ chọn',
+                        ),
+                      ),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: valid == 0
+                            ? null
+                            : () {
+                                selected.removeWhere((id) => !allowed(id));
+                                Navigator.pop(ctx, 'confirm');
+                              },
+                        child: Text('Xác nhận $valid ảnh'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    if (action == null || closed) return;
+    if (action == 'split') {
+      index.separated.addAll(ids.where((id) => !selected.contains(id)));
+    } else {
+      if (target == null) {
+        final name = await askName();
+        if (name == null || closed) return;
+        target = index.create(name);
+      }
+      for (final id in selected) {
+        index.assign(id, target);
+      }
+      group = target;
+      anchor = null;
+    }
+    await save();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -82,6 +261,8 @@ class _PeopleScreenState extends State<PeopleScreen>
     '${(await getApplicationSupportDirectory()).path}/people-$scope',
   );
   void clearLibrary() {
+    generation++;
+    clusters = [];
     final index = library;
     if (index == null) return;
     for (final face in index.samples.values) {
@@ -127,6 +308,7 @@ class _PeopleScreenState extends State<PeopleScreen>
       library = index;
       await prefs.setBool(enabledKey, true);
       status = '';
+      await regroup();
     } catch (_) {
       enabled = false;
       status = 'Không mở được dữ liệu Người. Hãy mở khóa iPhone rồi thử lại.';
@@ -210,7 +392,7 @@ class _PeopleScreenState extends State<PeopleScreen>
         if (p.type == 'video' || index.seen.contains(p.id)) continue;
         final state = await visionStatus();
         if (state?['paused'] != false) {
-          status = 'Đã tạm dừng do pin hoặc nhiệt độ.';
+          status = visionPauseReason(state);
           return;
         }
         try {
@@ -261,6 +443,7 @@ class _PeopleScreenState extends State<PeopleScreen>
       status =
           '${stop ? "Đã dừng" : "Đã quét"} · ${index.seen.length} ảnh · ${index.samples.length} khuôn mặt · $failed bỏ qua';
     } finally {
+      await regroup();
       busy = false;
       refresh();
     }
@@ -297,12 +480,16 @@ class _PeopleScreenState extends State<PeopleScreen>
   }
 
   Future<void> save() async {
+    busy = true;
+    refresh();
     try {
       await library!.save();
+      await regroup();
       status = 'Đã lưu trên iPhone.';
     } catch (_) {
       status = 'Không lưu được thay đổi. Hãy mở lại chỉ mục.';
     }
+    busy = false;
     refresh();
   }
 
@@ -385,6 +572,7 @@ class _PeopleScreenState extends State<PeopleScreen>
     }
     if (action == 'ignore') {
       await index.ignore(face.id);
+      await regroup();
       await MemoryImage(face.portrait).evict();
       if (anchor == face.id) anchor = null;
       refresh();
@@ -504,7 +692,7 @@ class _PeopleScreenState extends State<PeopleScreen>
                         spacing: 6,
                         children: [
                           ChoiceChip(
-                            label: const Text('Chưa phân nhóm'),
+                            label: const Text('Tự động'),
                             selected: current == null,
                             onSelected: (_) => setState(() {
                               group = null;
@@ -533,7 +721,9 @@ class _PeopleScreenState extends State<PeopleScreen>
                         children: [
                           Expanded(
                             child: Text(
-                              '${index.names[current] ?? "Chưa phân nhóm"} · ${list.length}',
+                              current == null
+                                  ? '${clusters.length} nhóm · ${list.length} khuôn mặt'
+                                  : '${index.names[current]} · ${list.length}',
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                           ),
@@ -644,11 +834,51 @@ class _PeopleScreenState extends State<PeopleScreen>
                   crossAxisSpacing: 10,
                   mainAxisSpacing: 10,
                 ),
-                itemCount: list.length,
-                itemBuilder: (_, i) => InkWell(
-                  onTap: busy ? null : () => manage(list[i]),
-                  child: portrait(list[i]),
-                ),
+                itemCount: current == null ? clusters.length : list.length,
+                itemBuilder: (_, i) {
+                  final ids = current == null ? clusters[i] : [list[i].id];
+                  final face = index?.samples[ids.first];
+                  if (face == null) return const SizedBox.shrink();
+                  return InkWell(
+                    onTap: busy
+                        ? null
+                        : () => ids.length == 1 ? manage(face) : review(ids),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        portrait(face),
+                        if (ids.length > 1)
+                          Positioned(
+                            bottom: 1,
+                            right: 1,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.teal.shade700,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: Theme.of(
+                                    context,
+                                  ).scaffoldBackgroundColor,
+                                  width: 2,
+                                ),
+                              ),
+                              child: Text(
+                                '${ids.length}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
           ],

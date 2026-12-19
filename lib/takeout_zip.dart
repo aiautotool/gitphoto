@@ -109,8 +109,15 @@ void _worker((SendPort, String, String, int) args) async {
       );
     }
     items.sort((a, b) => priority[a]!.compareTo(priority[b]!));
-    final oversized = items.where((e) => exceedsUploadLimit(e.size)).length;
-    items.removeWhere((e) => exceedsUploadLimit(e.size));
+    final oversized = items
+        .where(
+          (e) =>
+              exceedsUploadLimit(e.size, video: photoType(e.name) == 'video'),
+        )
+        .length;
+    items.removeWhere(
+      (e) => exceedsUploadLimit(e.size, video: photoType(e.name) == 'video'),
+    );
     if (skip < 0 || skip > items.length) throw const FormatException();
     for (final item in items.skip(skip)) {
       if (item.size <= 0 || item.crc32 == null) {

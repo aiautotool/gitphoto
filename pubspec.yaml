@@ -1,7 +1,7 @@
 name: kct_vault
 description: "KCT Vault encrypted photo proof of concept."
 publish_to: 'none'
-version: 0.8.0+20
+version: 0.8.3+28
 
 environment:
   sdk: ^3.12.2

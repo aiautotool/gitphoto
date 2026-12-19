@@ -1,3 +1,5 @@
+import 'dot/screen.dart';
+import 'dot/intent.dart';
 import 'vault_design.dart';
 import 'album_card.dart';
 import 'dart:io';
@@ -254,12 +256,13 @@ class _TagSheetState extends State<TagSheet> {
 }
 
 class SmartScreen extends StatefulWidget {
-  final bool albums, creating;
+  final bool albums, creating, dotFirst;
   final VoidCallback showBackup;
   const SmartScreen({
     super.key,
     this.albums = false,
     this.creating = false,
+    this.dotFirst = false,
     required this.showBackup,
   });
   @override
@@ -273,6 +276,7 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
   late SmartStore db;
   int repo = 0;
   PreviewCache? cache;
+  bool indexReady = false;
   bool loading = true,
       auto = false,
       running = false,
@@ -281,6 +285,7 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
   String note = '', filter = '', activeRule = '';
   Map? status;
   late bool albums = widget.albums;
+  late bool dotFirst = widget.dotFirst;
   @override
   void initState() {
     super.initState();
@@ -373,6 +378,7 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
     final epoch = ++generation;
     setState(() => loading = true);
     try {
+      indexReady = false;
       db = await currentStore();
       final config = await selected();
       repo = config == null ? 0 : jsonDecode(config)['id'];
@@ -448,6 +454,7 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
         });
       }
       if (!mounted || epoch != generation || hidden) return;
+      indexReady = true;
       rows
         ..clear()
         ..addAll(result.values)
@@ -483,8 +490,9 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
     try {
       for (final p in todo) {
         if (stop || !mounted) break;
-        if ((await visionStatus())?['paused'] != false) {
-          note = 'Tạm dừng do pin hoặc nhiệt độ.';
+        final state = await visionStatus();
+        if (state?['paused'] != false) {
+          note = visionPauseReason(state);
           break;
         }
         final data = await infer(
@@ -645,6 +653,35 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     if (hidden) return const Scaffold(body: Center(child: Icon(Icons.lock)));
+    if (dotFirst) {
+      if (loading || !indexReady) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('KCT Dot Mini')),
+          body: Center(
+            child: loading
+                ? const CircularProgressIndicator()
+                : TextButton(
+                    onPressed: load,
+                    child: const Text('Không đọc được chỉ mục · Thử lại'),
+                  ),
+          ),
+        );
+      }
+      return DotPage(
+        db,
+        rows,
+        tile,
+        onResult: (request) async {
+          final source = db;
+          if ((await currentStore()).key != source.key || !mounted || hidden) {
+            return;
+          }
+          dotFirst = false;
+          choose(request.query);
+          if (request.skill == Skill.album) await saveRule();
+        },
+      );
+    }
     final groups = <String, List<SmartPhoto>>{};
     for (final p in rows) {
       for (final label in {
@@ -667,6 +704,34 @@ class _SmartScreenState extends State<SmartScreen> with WidgetsBindingObserver {
         centerTitle: false,
         titleSpacing: 0,
         actions: [
+          IconButton(
+            tooltip: 'KCT Dot Mini',
+            icon: const Icon(Icons.blur_on, color: teal),
+            onPressed: loading || running || !indexReady
+                ? null
+                : () async {
+                    final source = db;
+                    final request = await Navigator.push<Request>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => DotPage(source, rows, tile),
+                      ),
+                    );
+                    if (request == null ||
+                        !mounted ||
+                        hidden ||
+                        db.key != source.key) {
+                      return;
+                    }
+                    if ((await currentStore()).key != source.key ||
+                        !mounted ||
+                        hidden) {
+                      return;
+                    }
+                    choose(request.query);
+                    if (request.skill == Skill.album) await saveRule();
+                  },
+          ),
           IconButton(
             tooltip: 'Công cụ AI',
             onPressed: () => setState(() => tools = !tools),

@@ -113,19 +113,29 @@ class Archive {
     }
   }
 
-  Future<Map> resource(File file, String name) async {
+  Future<Map> resource(File file, String name, {bool video = false}) async {
     final size = await file.length();
     if (size == 0) throw const FileSystemException();
-    if (readOnly ? size > maxRestoreBytes : exceedsUploadLimit(size)) {
+    if (readOnly
+        ? size > (video ? maxVideoBytes : maxRestoreBytes)
+        : exceedsUploadLimit(size, video: video)) {
       throw const FileSystemException('over-limit');
     }
     final reader = await file.open();
     final parts = <String>[];
     try {
-      while (await reader.position() < size) {
+      final count = partCount(size);
+      for (int i = 0; i < count; i++) {
         await guard();
-        final chunk = await reader.read(limit);
-        if (chunk.isEmpty) throw const FileSystemException();
+        final chunk = Uint8List(partSize(size, i));
+        int offset = 0;
+        while (offset < chunk.length) {
+          final n = await reader.readInto(chunk, offset);
+          if (n == 0) {
+            throw const FileSystemException('Unexpected end of media');
+          }
+          offset += n;
+        }
         final secret = key;
         final id = await Isolate.run(() => chunkId(secret, chunk));
         await put(id, git.path(id), chunk);
@@ -168,37 +178,66 @@ class Archive {
   Future<int> audit(String id) async {
     final data = await catalog(id);
     int total = 0;
-    for (final Map file in data['files']) {
-      await _readResource(file, null);
+    final files = data['files'] as List;
+    for (int i = 0; i < files.length; i++) {
+      final file = files[i] as Map;
+      await _readResource(
+        file,
+        null,
+        data['type'] == 'video' || (data['type'] == 'live' && i == 1),
+      );
       total += file['size'] as int;
     }
     return total;
   }
 
-  Future<void> restoreFile(Map resource, File out) =>
-      _readResource(resource, out);
-  Future<void> _readResource(Map resource, File? out) async {
+  Future<void> restoreFile(
+    Map resource,
+    File out, {
+    bool video = false,
+    void Function(int, int)? onProgress,
+  }) async {
+    // Never expose a partially decrypted file or truncate a previous restore.
+    final temp = File('${out.path}.${newId()}.partial');
+    try {
+      await _readResource(resource, temp, video, onProgress: onProgress);
+      await guard();
+      await temp.rename(out.path);
+    } finally {
+      if (await temp.exists()) await temp.delete();
+    }
+  }
+
+  Future<void> _readResource(
+    Map resource,
+    File? out,
+    bool video, {
+    void Function(int, int)? onProgress,
+  }) async {
     final length = resource['size'] as int;
     final parts = resource['parts'] as List;
-    if (length <= 0 ||
-        length > maxRestoreBytes ||
-        parts.length != (length + limit - 1) ~/ limit) {
-      throw FormatException();
+    if ((!video && length > maxRestoreBytes) ||
+        parts.length != partCount(length)) {
+      throw const FormatException();
+    }
+    for (final id in parts) {
+      parseId(id);
     }
     final writer = await out?.open(mode: FileMode.write);
     try {
-      var remaining = length;
-      for (final String id in parts) {
+      for (int i = 0; i < parts.length; i++) {
         await guard();
+        final String id = parts[i];
         final blob = await git.download(id);
         confirmBlob(git.path(id), blob);
         final secret = key;
         final plain = await Isolate.run(() => decodePart(id, secret, blob));
-        if (plain.length != (remaining > limit ? limit : remaining)) {
-          throw FormatException();
-        }
+        if (plain.length != partSize(length, i)) throw const FormatException();
         await writer?.writeFrom(plain);
-        remaining -= plain.length;
+        onProgress?.call(i * limit + plain.length, length);
+      }
+      if (writer != null && await writer.position() != length) {
+        throw const FormatException();
       }
     } finally {
       await writer?.close();

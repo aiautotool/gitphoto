@@ -36,14 +36,24 @@ class RemoteItem {
   List get files => data['files'];
   String get name => files.first['name'];
   int get size => files.fold<int>(0, (n, f) => n + (f['size'] as int));
-  Future<File> fetch(Archive vault, Directory dir, int i) async {
+  Future<File> fetch(
+    Archive vault,
+    Directory dir,
+    int i, {
+    void Function(int, int)? onProgress,
+  }) async {
     final ext = RegExp(
       r'\.[a-zA-Z0-9]{1,8}$',
     ).firstMatch(files[i]['name'])?.group(0);
     final file = File(
       '${dir.path}/original$i${i == 1 ? ".mov" : ext ?? (type == "video" ? ".mov" : ".jpg")}',
     );
-    await vault.restoreFile(files[i], file);
+    await vault.restoreFile(
+      files[i],
+      file,
+      video: type == 'video' || (type == 'live' && i == 1),
+      onProgress: onProgress,
+    );
     return file;
   }
 
@@ -475,6 +485,7 @@ class RemoteViewer extends StatefulWidget {
 
 class _RemoteViewerState extends State<RemoteViewer> {
   File? image, viewed;
+  double? received;
   Directory? directory;
   VideoPlayerController? player;
   bool busy = false;
@@ -498,7 +509,18 @@ class _RemoteViewerState extends State<RemoteViewer> {
     try {
       await withArchive((v) async {
         if (v.git.identity != widget.repo) throw GitFailure('Kho đã thay đổi.');
-        final original = await widget.item.fetch(v, temp, 0);
+        if (!mounted) return;
+        final original = await widget.item.fetch(
+          v,
+          temp,
+          0,
+          onProgress: (done, total) {
+            if (!mounted) throw GitFailure('Đã đóng trình xem.');
+            if (widget.item.type == 'video') {
+              setState(() => received = done / total);
+            }
+          },
+        );
         if (!mounted) return;
         viewed = original;
         if (widget.thumb == null) {
@@ -591,11 +613,11 @@ class _RemoteViewerState extends State<RemoteViewer> {
                                 fit: BoxFit.contain,
                                 width: double.infinity,
                               ),
-                            const Positioned(
+                            Positioned(
                               bottom: 0,
                               left: 0,
                               right: 0,
-                              child: LinearProgressIndicator(),
+                              child: LinearProgressIndicator(value: received),
                             ),
                             if (widget.thumb == null)
                               const Padding(

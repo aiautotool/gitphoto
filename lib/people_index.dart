@@ -54,6 +54,7 @@ class PeopleIndex {
   final names = <String, String>{};
   final covers = <String, String>{};
   final links = <String, String>{};
+  final separated = <String>{};
   final ignored = <String>{};
   final rejected = <String>{};
   final samples = <String, FaceSample>{};
@@ -89,6 +90,7 @@ class PeopleIndex {
     'names': names,
     'covers': covers,
     'links': links,
+    'separated': separated.toList(),
     'ignored': ignored.toList(),
     'rejected': rejected.toList(),
   });
@@ -98,6 +100,7 @@ class PeopleIndex {
     covers.addAll(Map<String, String>.from(m['covers'] ?? {}));
     names.addAll(Map<String, String>.from(m['names']));
     links.addAll(Map<String, String>.from(m['links']));
+    separated.addAll(List<String>.from(m['separated'] ?? []));
     ignored.addAll(List<String>.from(m['ignored']));
     rejected.addAll(List<String>.from(m['rejected']));
   }
@@ -150,6 +153,11 @@ class PeopleIndex {
       throw ArgumentError('Unknown group');
     }
     final old = links.remove(face);
+    if (group != null) {
+      separated.remove(face);
+    } else if (old != null) {
+      separated.add(face);
+    }
     if (old != null && old != group) {
       rejected.add('$face/$old');
       if (covers[old] == face) covers.remove(old);
@@ -192,6 +200,7 @@ class PeopleIndex {
     final sample = samples[id];
     if (sample == null) return;
     covers.removeWhere((_, v) => v == id);
+    separated.remove(id);
     ignored.add(id);
     links.remove(id);
     samples.remove(id);
@@ -264,6 +273,7 @@ class PeopleIndex {
     links.clear();
     covers.clear();
     names.clear();
+    separated.clear();
     ignored.clear();
     rejected.clear();
   }

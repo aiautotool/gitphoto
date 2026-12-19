@@ -48,3 +48,31 @@ Mỗi thay đổi tạo một đối tượng bất biến tại `.kcv/records/x
 Bản ghi chứa v, at (microsecond), asset (mã manifest hoặc mã quy tắc) và kind. Dạng ai chứa model, state, scores chỉ theo taxonomy. Dạng edit chứa tag và yes, giá trị false ghi lại việc từ chối. Dạng rule chứa title, filter, deleted và tùy chọn hidden, exclude. Chỉ lưu bộ lọc khi người dùng chọn lưu quy tắc. Không có trường ảnh cắt khuôn mặt, embedding, lịch sử tìm kiếm hay tên nhóm người. Đọc lại theo at rồi mã bản ghi để phá hòa. Chỉnh sửa thủ công ưu tiên hơn phân loại, hai chỉnh sửa cùng nhãn phụ thuộc đồng hồ thiết bị. Xóa quy tắc không xóa các commit trước đó.
 
 Tầng GitHub chỉ nhận SealedUpload do thư viện KCV tạo, dùng tên commit cố định và danh sách đường dẫn được phép. Trước mỗi PUT kiểm tra lại kho private, quyền ghi và định danh. Người có quyền quản trị vẫn có thể thay đổi trạng thái kho sau khi kiểm tra. Không dùng kho mã nguồn công khai làm kho ảnh.
+
+## Video dung lượng lớn · 0.8.3
+
+Giữ định dạng V1. Một video có một manifest loại video, một phần tử files và tối đa một ảnh đại diện gắn theo ID manifest. Bộ đếm dựa vào catalog. Các đối tượng trong objects không tạo mục thư viện. Không chia theo thời lượng, cắt khung hình hay chuyển mã.
+
+- Với L byte gốc, số khối là 1 + (L − 1) div 8.388.608. Mỗi khối đủ 8 MiB ngoại trừ khối cuối có thể ngắn hơn. Đối tượng mã hóa lớn nhất là 8.388.652 byte, dưới 500.000.000 byte.
+- Danh sách parts trong manifest mã hóa là nguồn xác định thứ tự duy nhất. Một ID có thể xuất hiện nhiều lần nếu nội dung lặp. Không sắp xếp lại hoặc loại trùng khi ghép.
+- Mỗi ID trong mảng JSON cần 35 byte tính cả dấu phân cách. Chừa 64 KiB cho phần metadata và ảnh ghép Live Photo. V1 cho phép tối đa (8.388.608 − 65.536) div 35 khối video. Dung lượng thiết bị và giới hạn dịch vụ có thể thấp hơn.
+- Kiểm tra số khối, ID, xác thực từng khối và độ dài, ghi tuần tự vào tệp tạm cùng thư mục rồi đổi tên khi hoàn tất. Thiếu hoặc sai một khối thì dừng. Bản gốc trên máy không bị xóa bởi thao tác ghép.
+
+### Thử ghép MOV trên máy
+
+Chạy từ thư mục gốc với Flutter, FFmpeg, Python 3 và cmp. Tệp MOV thử dài hai giây, dùng atom free hợp lệ để vượt 1 GiB. Kho trong bài thử giữ các khối KCV trên máy, không kết nối GitHub. Bài thử đối chiếu toàn bộ byte bằng cmp và giải mã video bằng FFmpeg.
+
+```sh
+fixture=$(mktemp -d)
+ffmpeg -loglevel error -f lavfi -i testsrc2=s=320x240:r=24 -t 2 -c:v libx264 -pix_fmt yuv420p "$fixture/source.mov"
+python3 - "$fixture/source.mov" <<'PY'
+import struct,sys
+with open(sys.argv[1],'ab') as file:
+    size=1073741825
+    file.write(struct.pack('>I4s',size-file.tell(),b'free'))
+    file.truncate(size)
+PY
+flutter test --dart-define=KCV_VIDEO_FIXTURE="$fixture" tool/video_roundtrip_test.dart
+```
+
+Dọn thư mục thử sau khi đối chiếu. Dự trù ít nhất 1,1 GB dung lượng trống để ghép tệp.

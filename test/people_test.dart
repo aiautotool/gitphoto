@@ -122,4 +122,20 @@ void main() {
       expect(restored.covers, isEmpty);
     },
   );
+
+  test(
+    'manual split persists locally and confirmation clears separation',
+    () async {
+      final id = index.create('person');
+      index.assign('f', id);
+      index.assign('f', null);
+      await index.save();
+      final restored = PeopleIndex(dir, key);
+      await restored.loadGroups();
+      expect(restored.separated, contains('f'));
+      expect(restored.links, isEmpty);
+      restored.assign('f', id);
+      expect(restored.separated, isEmpty);
+    },
+  );
 }

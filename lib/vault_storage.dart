@@ -125,7 +125,7 @@ class _VaultStorageState extends State<VaultStorage> {
         else
           const Text('Chưa có số liệu dung lượng.'),
         const SizedBox(height: 12),
-        const Text('Tối đa 1 GB mỗi tệp.'),
+        const Text('Ảnh tối đa 1 GB. Video tự chia khối 8 MiB.'),
         const SizedBox(height: 22),
         GroupBox([
           ListTile(

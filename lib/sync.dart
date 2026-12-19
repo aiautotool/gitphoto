@@ -329,7 +329,7 @@ Future<bool> syncLibrary(
       await prefs.setInt('used.$identity', vault.used);
     }
     report(
-      'Đã xác minh $count / $total mục${failed == 0 ? "" : " · $failed mục chưa đọc được hoặc vượt 1 GB/tệp"}',
+      'Đã xác minh $count / $total mục${failed == 0 ? "" : " · $failed mục chưa thể sao lưu"}',
     );
     return failed == 0;
   } on GitFailure catch (e) {
@@ -358,13 +358,21 @@ String assetTag(String key, AssetEntity a) => fingerprint(
 Future<String> processAsset(Archive vault, AssetEntity a) async {
   final file = await a.originFile;
   if (file == null) throw const FileSystemException();
-  final files = [await vault.resource(file, await a.titleAsync)];
+  final files = [
+    await vault.resource(
+      file,
+      await a.titleAsync,
+      video: a.type == AssetType.video,
+    ),
+  ];
   if (a.isLivePhoto) {
     final paired = await a.originFileWithSubtype;
     if (paired == null || paired.path == file.path) {
       throw const FileSystemException();
     }
-    files.add(await vault.resource(paired, await a.titleAsyncWithSubtype));
+    files.add(
+      await vault.resource(paired, await a.titleAsyncWithSubtype, video: true),
+    );
   }
   return vault.manifest({
     'v': 1,

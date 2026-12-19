@@ -246,7 +246,7 @@ class _TakeoutScreenState extends State<TakeoutScreen> {
             ),
           const Divider(),
           const Text(
-            'Giữ app mở khi nhập ZIP một lần. Tối đa 1 GB mỗi ảnh hoặc video.',
+            'Giữ app mở khi nhập ZIP một lần. Ảnh tối đa 1 GB. Video tự chia khối.',
           ),
           const SizedBox(height: 12),
           const Text(

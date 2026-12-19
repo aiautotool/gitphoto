@@ -291,8 +291,9 @@ class MemoryLibrary extends ChangeNotifier {
           if (count % 10 == 1) {
             status = 'Đã đọc ${count - 1} / $total';
             refresh();
-            if ((await visionStatus())?['paused'] == true) {
-              status = 'Tạm dừng do pin hoặc nhiệt độ.';
+            final state = await visionStatus();
+            if (state?['paused'] == true) {
+              status = visionPauseReason(state);
               rebuild();
               return;
             }
