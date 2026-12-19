@@ -1,4 +1,6 @@
-# KCT Vault · 0.7.7
+# KCT Vault · 0.8.0
+
+Mở **Thư viện → Kỷ niệm → Bật Kỷ niệm** để nhóm ảnh ngay trên điện thoại. Lịch nhắc iOS và **Đồng bộ bản đã lưu** là hai tùy chọn riêng. Chỉ các câu chuyện đủ điều kiện mới được đồng bộ. Xem [phạm vi hỗ trợ và bảo mật](docs/MEMORIES.md).
 
 **Thứ tự tải lên** xét dung lượng tăng dần trên toàn bộ danh sách chờ. Mục chưa rõ dung lượng xếp cuối danh sách. Nếu cùng kích thước, ảnh chụp muộn hơn đứng trước, sau đó đến mã thư viện. Live Photo dùng dung lượng tài nguyên ảnh để xếp thứ tự, vẫn sao lưu cả video đi kèm. Danh sách được lập lại mỗi lượt đồng bộ, bỏ qua mục đã xác minh. Hạng trong tab Chờ thay đổi khi mục phía trước được xử lý.
 

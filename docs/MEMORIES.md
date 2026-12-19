@@ -9,3 +9,42 @@ Mốc 0.7.7 có PhotoManager, Apple Vision, nhãn sửa tay và quy tắc trong 
 3. Gắn trang Kỷ niệm vào Thư viện. Thêm xem, chỉnh sửa, ẩn và lưu.
 4. Tách lịch nhắc, xuất phim và đồng bộ khỏi quá trình tạo. Chỉ cho phép tính năng có adapter hoạt động.
 5. Kiểm thử dữ liệu cũ, lỗi giải mã, trường hợp ngoại tuyến và giới hạn nền tảng. Đo riêng thời gian tạo từ chỉ mục và thời gian đọc ảnh.
+
+## Phạm vi 0.8.0+20
+
+Mở Thư viện → Kỷ niệm → Bật Kỷ niệm. Cấp quyền cho những ảnh muốn dùng. Dùng cài đặt trong Kỷ niệm để quản lý nội dung và lịch nhắc. Nếu đã ẩn mục này, mở lại trong Cài đặt. Không cần kết nối GitHub để tạo câu chuyện từ ảnh có sẵn trên máy.
+
+Bộ tạo xét ngày kỷ niệm, tuần, tháng, năm, sự kiện, chuyến đi, ảnh cũ và nhóm người đã xác nhận qua các năm. Thuật toán dùng thời gian, vùng vị trí gần đúng, nhãn có sẵn, độ sáng, độ nét và độ giống ảnh. Kết quả có thể gom nhầm chuyến đi hoặc bỏ sót ảnh. Phản hồi điều chỉnh trọng số. Chưa huấn luyện mô hình riêng. Khi thiếu nhãn hoặc vị trí, chỉ dùng tín hiệu còn lại.
+
+| Nền tảng | Đã triển khai | Giới hạn và cách dùng |
+| --- | --- | --- |
+| iOS | Tạo và sửa, trình chiếu, đồng bộ thủ công, lịch nhắc, MP4. Build release | Cập nhật khi mở lại hoặc đang dùng ứng dụng. Lịch cục bộ lập trước 7 ngày, tối đa 3 lần trong 7 ngày. Mở lại để lập lịch tiếp |
+| Android | Tạo và sửa, trình chiếu, đồng bộ thủ công. Build APK debug | Chưa có bộ xuất MP4 và lịch nhắc Android. Dùng trình chiếu trong app |
+| macOS và web | Đọc bản đã lưu từ kho. Build macOS debug và web release | Trình đọc dùng danh mục đã giải mã. Tạo trên điện thoại rồi đồng bộ |
+| Windows và Linux | Dùng chung mã trình đọc desktop | Chưa build do thiếu máy đích. Dùng web |
+
+Chưa có tiến trình tạo liên tục khi ứng dụng đóng. Video xuất iOS dùng ảnh tĩnh, kể cả ảnh đại diện cho video, với bốn tỉ lệ 9∶16, 16∶9, 1∶1 và 4∶5. Chưa ghép đoạn phim gốc, nhạc, mẫu nâng cao hoặc xuất 4K. Xem video gốc trong thư viện. Chưa kiểm thử tương tác trên mọi nền tảng.
+
+## Báo cáo bảo mật
+
+- Drift schema 1 tạo tệp riêng theo khóa kho. Không sửa dữ liệu 0.7.7. Các bản ghi được mã hóa và xác thực bằng KCV trước khi ghi SQLite. Tên bảng, số dòng và kích thước vẫn có thể quan sát cục bộ.
+- Khi chọn Đồng bộ bản đã lưu, ứng dụng kiểm tra kho riêng và khóa, mã hóa tiêu đề, loại, thứ tự, tham chiếu và các quy tắc loại trừ được hỗ trợ. Đường dẫn dùng mã dẫn xuất theo khóa. GitHub vẫn quan sát được thời điểm, kích thước và số bản ghi. Không gửi ảnh rõ, tên ảnh rõ hoặc vector khuôn mặt qua luồng này.
+- Bỏ qua nhóm Người và Qua các năm cùng bản thiếu liên kết đã xác minh. Trên điện thoại nhận, cần ánh xạ đủ ảnh cục bộ. Hai bản sửa được giữ riêng. Quy tắc loại trừ được hợp nhất. Bỏ ẩn trên một máy có thể bị quy tắc cũ áp dụng lại. Ẩn hoặc sửa không thu hồi phiên bản đã lưu trên GitHub.
+- Thông báo chung dùng mã tra cứu. Tệp MP4 do người dùng chủ động xuất có thể đọc được ở nơi lưu. Chọn nơi lưu riêng tư.
+- Kiểm thử GitHub dùng HTTP mô phỏng, kiểm tra nội dung gửi, thử lại, xung đột và dữ liệu bị sửa. Chưa kiểm toán độc lập, chưa thử đồng bộ hai thiết bị qua kho thật hoặc khôi phục sau khi mất máy.
+
+## Báo cáo hiệu năng
+
+Chạy `dart run tool/memory_benchmark.dart` trên Mac. Một lượt đo với dữ liệu tổng hợp khi có tác vụ build khác chạy cùng lúc.
+
+| Số bản ghi | Số câu chuyện | Thời gian nhóm và xếp hạng |
+| ---: | ---: | ---: |
+| 1.000 | 35 | 97 ms |
+| 10.000 | 325 | 287 ms |
+| 50.000 | 1.624 | 949 ms |
+
+Phép đo chỉ tính hàm compose với dữ liệu trong RAM. Chưa đo đọc ảnh thật, tạo chỉ mục, giải mã, pin, bộ nhớ đỉnh hay thời gian đến khung hình đầu trên điện thoại. Chưa đủ dữ liệu để xác nhận mục tiêu hiệu năng BRD.
+
+## Xác minh bản dựng
+
+Flutter Analyze sạch, 55 kiểm thử qua. Đã cài và mở 0.8.0 build 20 trên iPhone 13 Pro Max Kct. Kiểm tra codec bằng biểu tượng đóng gói trong app đã ghi MP4 và giải mã được khung hình 720 × 1280, thời lượng phim 4 giây. Chưa kiểm thử chọn tệp đích, lịch nhắc thực tế hoặc dựng phim từ thư viện cá nhân.

@@ -1894,3 +1894,7 @@ Nếu một chức năng không khả thi trên một nền tảng, phải:
 Mục tiêu cuối cùng:
 
 Biến KCT Vault từ ứng dụng sao lưu ảnh mã hóa thành một Private Intelligent Photo Cloud có khả năng tự động hiểu, tổ chức, kể lại và gợi nhắc những kỷ niệm cá nhân bằng AI local, không cần backend và không phát sinh chi phí token AI.
+
+## Phụ lục triển khai 0.8.0
+
+[Đối chiếu phạm vi, kiểm thử và giới hạn nền tảng](MEMORIES.md). Các yêu cầu chưa đạt vẫn nằm trong phạm vi BRD.
