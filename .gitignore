@@ -56,3 +56,11 @@ app.*.map.json
 .env
 .env.*
 !.env.example
+
+# OAuth configuration stays outside the repository
+ios/Flutter/Google.local.xcconfig
+GoogleService-Info*.plist
+google-services*.json
+client_secret*.json
+credentials.json
+android/.kotlin/

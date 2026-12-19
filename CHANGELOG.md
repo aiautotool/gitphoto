@@ -1,5 +1,10 @@
 # KCT Vault
 
+## 0.8.5+30 · Identity Foundation
+
+- Thêm liên kết, đổi và gỡ tài khoản Google theo kho trên di động và đăng nhập theo phiên trên web.
+- Kiểm tra định danh iOS trước khi dùng cấu hình Google. Giữ nguyên định dạng tệp khóa và quyền truy cập ngoại tuyến.
+
 ## 0.8.4+29 · Intelligent UI V2
 
 - Chuyển ứng dụng di động sang năm tab, thêm giao diện sáng, tối và theo hệ thống.

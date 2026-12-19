@@ -1,3 +1,4 @@
+import 'identity/mobile.dart';
 import 'design_system/vault_theme.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -66,6 +67,7 @@ class _VaultSettingsState extends State<VaultSettings> {
           trailing: const Icon(Icons.chevron_right),
           onTap: widget.backup,
         ),
+        if (Platform.isIOS || Platform.isAndroid) const GoogleTile(),
       ]),
       GroupBox([
         entry(

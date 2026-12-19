@@ -1,3 +1,5 @@
+import 'identity/web_stub.dart'
+    if (dart.library.js_interop) 'identity/web.dart';
 import 'design_system/vault_theme.dart';
 import 'portable_search.dart';
 import 'dart:typed_data';
@@ -196,6 +198,7 @@ class _VaultState extends State<Vault> {
             onPressed: busy
                 ? null
                 : () => setState(() {
+                    closeGoogleSession();
                     for (final c in [repo, token, secret, id]) {
                       c.clear();
                     }
@@ -213,6 +216,7 @@ class _VaultState extends State<Vault> {
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
+              googleSession(),
               Text('Kiểm chứng bản sao', style: theme.textTheme.headlineMedium),
               const Text('KCV Binary V1   /   AES-256-GCM   /   Tối đa 8 MiB'),
               const SizedBox(height: 16),

@@ -1,4 +1,6 @@
-# KCT Vault · 0.8.4
+# KCT Vault · 0.8.5
+
+[Identity Foundation P0](docs/Identity-Foundation.md) bổ sung liên kết Google theo từng kho trên thiết bị. Đăng nhập Google không thay thế khóa khôi phục. Bản thử nghiệm cần xác nhận cấu hình OAuth của KCT Vault trước khi đăng nhập thật.
 
 Bản thử nghiệm [Intelligent UI V2](docs/UI-Architecture.md) trên iOS và Android có năm tab **Ảnh**, **Bộ sưu tập**, **Kỷ niệm**, **Dot** và **Vault**. Chọn giao diện trong Cài đặt. Các công cụ thử nghiệm nằm trong chế độ nhà phát triển.
 

@@ -1,1 +1,4 @@
 #include "Generated.xcconfig"
+
+KCV_GOOGLE_SCHEME = com.example.kctVault.oauth-disabled
+#include? "Google.local.xcconfig"

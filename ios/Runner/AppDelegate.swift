@@ -494,6 +494,18 @@ private final class KeyDocuments: NSObject, UIDocumentPickerDelegate {
     guard pending == nil, authentication == nil else {
       reply(FlutterError(code: "busy", message: nil, details: nil)); return
     }
+    if call.method == "googleClient" {
+      let bundle = Bundle.main
+      guard bundle.bundleIdentifier == "com.example.kctVault",
+            let client = bundle.object(forInfoDictionaryKey: "GIDClientID") as? String,
+            !client.isEmpty,
+            let types = bundle.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]],
+            types.contains(where: { ($0["CFBundleURLSchemes"] as? [String])?.contains(
+              client.components(separatedBy: ".").reversed().joined(separator: ".")) == true })
+      else { reply(nil); return }
+      reply(client)
+      return
+    }
     if call.method == "canLock" {
       reply(LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil))
       return
