@@ -143,7 +143,7 @@ class _VaultSettingsState extends State<VaultSettings> {
       ),
       const SizedBox(height: 16),
       const Center(
-        child: Text('KCT Vault 0.7.7', style: TextStyle(color: Colors.grey)),
+        child: Text('KCT Vault 0.8.0', style: TextStyle(color: Colors.grey)),
       ),
     ],
   );

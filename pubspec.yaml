@@ -1,7 +1,7 @@
 name: kct_vault
 description: "KCT Vault encrypted photo proof of concept."
 publish_to: 'none'
-version: 0.7.7+19
+version: 0.8.0+20
 
 environment:
   sdk: ^3.12.2
@@ -10,6 +10,7 @@ dependencies:
   archive: ^4.0.7
   crypto: ^3.0.8
   cryptography: ^2.9.0
+  drift: ^2.36.0
   file_selector: ^1.1.0
   flutter:
     sdk: flutter
